@@ -6,6 +6,8 @@ import { TipoHabitacion } from '../tipo-habitacion/entities/tipo-habitacion.enti
 import { CreateHabitacionDto } from './dto/create-habitacion.dto';
 import { UpdateHabitacionDto } from './dto/update-habitacion.dto';
 import { Estadia } from '../estadia/entities/estadia.entity';
+import { ConsultarDisponibilidadDto } from './dto/consultar-disponibilidad.dto';
+import { validarRangoFechas } from '../common/utils/fechas.util';
 
 @Injectable()
 export class HabitacionService {
@@ -59,6 +61,37 @@ export class HabitacionService {
         id: 'ASC',
       },
     });
+  }
+
+  /**
+   * Habitaciones libres en el rango [fecha_entrada, fecha_salida).
+   * Usa la misma regla de solapamiento que las estadías: una estadía ocupa la
+   * habitación si empieza antes de la salida pedida y termina después de la entrada.
+   */
+  async obtenerDisponibles( consultarDisponibilidadDto: ConsultarDisponibilidadDto,): Promise<Habitacion[]> {
+    const { fecha_entrada, fecha_salida, tipo_habitacion_id } = consultarDisponibilidadDto;
+
+    validarRangoFechas(fecha_entrada, fecha_salida);
+
+    const consulta = this.repositorioHabitacion
+      .createQueryBuilder('habitacion')
+      .innerJoinAndSelect('habitacion.tipo_habitacion', 'tipo_habitacion')
+      .where(
+        `NOT EXISTS (
+          SELECT 1 FROM estadia
+          WHERE estadia.habitacion_id = habitacion.id
+            AND estadia.fecha_entrada < :fechaSalida
+            AND estadia.fecha_salida > :fechaEntrada
+        )`,
+        { fechaEntrada: fecha_entrada, fechaSalida: fecha_salida },
+      )
+      .orderBy('habitacion.id', 'ASC');
+
+    if (tipo_habitacion_id !== undefined) {
+      consulta.andWhere('tipo_habitacion.id = :tipoHabitacionId', { tipoHabitacionId: tipo_habitacion_id, });
+    }
+
+    return await consulta.getMany();
   }
 
   async obtenerPorId(id: number): Promise<Habitacion> {

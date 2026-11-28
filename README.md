@@ -164,6 +164,31 @@ npm install @nestjs/mapped-types
 ```
 
 ---
+
+## 3. Crear la base de datos
+
+La API usa `synchronize: false`, así que TypeORM **no** crea las tablas. Ejecuta el script del esquema una sola vez:
+
+```bash
+mysql -u root -p < database/hotel_boutique.sql
+```
+
+---
+
+## 4. Configurar las variables de entorno
+
+Copia `.env.example` como `.env` y completa las credenciales de MySQL:
+
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USERNAME=root
+DB_PASSWORD=
+DB_DATABASE=hotel_boutique
+```
+
+---
+
 ## 5. Ejecutar el proyecto
 
 Modo desarrollo:
@@ -171,6 +196,34 @@ Modo desarrollo:
 ```bash
 npm run start:dev
 ```
+
+Pruebas unitarias:
+
+```bash
+npm test
+```
+
+---
+
+# 🔗 Endpoints
+
+| Recurso | Rutas |
+| ------- | ----- |
+| Tipos de habitación | `POST/GET /tipos-habitacion`, `GET/PATCH/DELETE /tipos-habitacion/:id` |
+| Habitaciones | `POST/GET /habitaciones`, `GET/PATCH/DELETE /habitaciones/:id` |
+| Disponibilidad | `GET /habitaciones/disponibles?fecha_entrada=YYYY-MM-DD&fecha_salida=YYYY-MM-DD[&tipo_habitacion_id=N]` |
+| Huéspedes | `POST/GET /huespedes`, `GET/PATCH/DELETE /huespedes/:id` |
+| Estadías | `POST/GET /estadias`, `GET/PATCH/DELETE /estadias/:id` |
+| Consumos | `POST/GET /consumos`, `GET/PATCH/DELETE /consumos/:id` |
+| Cuenta del huésped | `GET /consumos/cuenta/:estadiaId` |
+
+Reglas de negocio principales:
+
+* Las fechas de las estadías se envían como `YYYY-MM-DD`.
+* Una habitación no puede tener dos estadías con fechas solapadas. Las reservas se procesan dentro de una transacción con bloqueo sobre la habitación, así que dos solicitudes simultáneas no pueden ocupar el mismo cuarto.
+* La estadía guarda el precio por noche vigente al reservar (`precio_noche_aplicado`).
+* Un consumo solo puede registrarse entre la fecha de entrada y la de salida de su estadía.
+* No se pueden eliminar registros con historial: un tipo con habitaciones, una habitación o un huésped con estadías, ni una estadía con consumos. En esos casos la API responde `409 Conflict`.
 
 ---
 

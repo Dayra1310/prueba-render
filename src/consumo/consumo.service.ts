@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Consumo } from './entities/consumo.entity';
 import { Estadia } from '../estadia/entities/estadia.entity';
 import { CreateConsumoDto } from './dto/create-consumo.dto';
 import { UpdateConsumoDto } from './dto/update-consumo.dto';
+import {
+  aFechaISO,
+  calcularNoches,
+  estaDentroDelRango,
+} from '../common/utils/fechas.util';
 
 export interface CuentaHuesped {
   estadia_id: number;
@@ -35,12 +40,13 @@ export class ConsumoService {
     private readonly repositorioEstadia: Repository<Estadia>,
   ) {}
 
-  private calcularNoches(fechaEntrada: Date, fechaSalida: Date): number {
-    const entrada = new Date(fechaEntrada);
-    const salida = new Date(fechaSalida);
-
-    const difMs = salida.getTime() - entrada.getTime();
-    return Math.round(difMs / (1000 * 60 * 60 * 24));
+  /** Un consumo solo puede registrarse entre la fecha de entrada y la de salida de su estadía. */
+  private validarFechaDentroDeEstadia(fecha: Date, estadia: Estadia): void {
+    if (!estaDentroDelRango(fecha, estadia.fecha_entrada, estadia.fecha_salida)) {
+      throw new BadRequestException(
+        `La fecha del consumo (${aFechaISO(fecha)}) debe estar entre ${aFechaISO(estadia.fecha_entrada)} y ${aFechaISO(estadia.fecha_salida)}, las fechas de la estadía ${estadia.id}.`,
+      );
+    }
   }
 
   private async obtenerEstadiaOFallar(estadiaId: number): Promise<Estadia> {
@@ -68,12 +74,18 @@ export class ConsumoService {
       crearConsumoDto.estadia_id,
     );
 
+    const fecha = crearConsumoDto.fecha
+      ? new Date(crearConsumoDto.fecha)
+      : new Date();
+
+    this.validarFechaDentroDeEstadia(fecha, estadia);
+
     const consumo = this.repositorioConsumo.create({
       estadia,
       descripcion: crearConsumoDto.descripcion,
       precio: crearConsumoDto.precio,
       cantidad: crearConsumoDto.cantidad ?? 1,
-      fecha: crearConsumoDto.fecha ? new Date(crearConsumoDto.fecha) : new Date(),
+      fecha,
     });
 
     return await this.repositorioConsumo.save(consumo);
@@ -136,6 +148,9 @@ export class ConsumoService {
       consumo.fecha = new Date(actualizarConsumoDto.fecha);
     }
 
+    // Se valida siempre: puede cambiar la fecha, la estadía o ambas.
+    this.validarFechaDentroDeEstadia(consumo.fecha, consumo.estadia);
+
     return await this.repositorioConsumo.save(consumo);
   }
 
@@ -147,7 +162,7 @@ export class ConsumoService {
   async obtenerCuentaPorEstadia(estadiaId: number): Promise<CuentaHuesped> {
     const estadia = await this.obtenerEstadiaOFallar(estadiaId);
 
-    const noches = this.calcularNoches(
+    const noches = calcularNoches(
       estadia.fecha_entrada,
       estadia.fecha_salida,
     );

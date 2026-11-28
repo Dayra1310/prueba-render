@@ -30,12 +30,12 @@ export class Estadia {
   @Column({
     type: 'date',
   })
-  fecha_entrada!: Date;
+  fecha_entrada!: string;
 
   @Column({
     type: 'date',
   })
-  fecha_salida!: Date;
+  fecha_salida!: string;
 
   @Column({
     type: 'decimal',
