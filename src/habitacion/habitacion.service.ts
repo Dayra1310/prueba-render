@@ -66,7 +66,8 @@ export class HabitacionService {
   /**
    * Habitaciones libres en el rango [fecha_entrada, fecha_salida).
    * Usa la misma regla de solapamiento que las estadías: una estadía ocupa la
-   * habitación si empieza antes de la salida pedida y termina después de la entrada.
+   * habitación si empieza antes de la salida pedida, termina después de la entrada
+   * y no está cancelada.
    */
   async obtenerDisponibles( consultarDisponibilidadDto: ConsultarDisponibilidadDto,): Promise<Habitacion[]> {
     const { fecha_entrada, fecha_salida, tipo_habitacion_id } = consultarDisponibilidadDto;
@@ -82,6 +83,7 @@ export class HabitacionService {
           WHERE estadia.habitacion_id = habitacion.id
             AND estadia.fecha_entrada < :fechaSalida
             AND estadia.fecha_salida > :fechaEntrada
+            AND estadia.estado <> 'CANCELADA'
         )`,
         { fechaEntrada: fecha_entrada, fechaSalida: fecha_salida },
       )

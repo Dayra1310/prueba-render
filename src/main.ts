@@ -1,18 +1,50 @@
 import { NestFactory } from '@nestjs/core';
+import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
+import { crearPipeValidacion } from './common/validacion/validacion';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const configService = app.get(ConfigService);
+  const logger = new Logger('Bootstrap');
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    })
-  )
+  // Valida los DTOs y responde los errores en español.
+  app.useGlobalPipes(crearPipeValidacion());
 
-  await app.listen(process.env.PORT ?? 3000);
+  const origenes = configService.get<string>('CORS_ORIGIN', '*');
+  app.enableCors({
+    origin:
+      origenes === '*'
+        ? true
+        : origenes.split(',').map((origen) => origen.trim()),
+  });
+
+  const puerto = configService.get<number>('PORT', 3000);
+
+  if (configService.get<boolean>('SWAGGER_ENABLED', true)) {
+    const ruta = configService.get<string>('SWAGGER_PATH', 'docs');
+
+    const configuracionSwagger = new DocumentBuilder()
+      .setTitle('BlueHorizon Resort API')
+      .setDescription(
+        'API para la gestión del hotel boutique: habitaciones, huéspedes, estadías, consumos, check-out y usuarios. ' +
+          'Inicia sesión en POST /auth/login y usa el botón "Authorize" con el token recibido.',
+      )
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+
+    const documento = SwaggerModule.createDocument(app, configuracionSwagger);
+    SwaggerModule.setup(ruta, app, documento, {
+      swaggerOptions: { persistAuthorization: true },
+    });
+
+    logger.log(`Documentación Swagger en http://localhost:${puerto}/${ruta}`);
+  }
+
+  await app.listen(puerto);
+  logger.log(`API escuchando en el puerto ${puerto}`);
 }
-bootstrap();
+void bootstrap();

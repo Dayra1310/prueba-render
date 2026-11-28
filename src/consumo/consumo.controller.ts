@@ -11,7 +11,12 @@ import {
 import { ConsumoService } from './consumo.service';
 import { CreateConsumoDto } from './dto/create-consumo.dto';
 import { UpdateConsumoDto } from './dto/update-consumo.dto';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Rol } from '../usuario/enums/rol.enum';
 
+@ApiTags('Consumos')
+@ApiBearerAuth()
 @Controller('consumos')
 export class ConsumoController {
   constructor(private readonly consumoService: ConsumoService) {}
@@ -44,6 +49,7 @@ export class ConsumoController {
     return this.consumoService.actualizar(id, actualizarConsumoDto);
   }
 
+  @Roles(Rol.ADMIN)
   @Delete(':id')
   eliminar(@Param('id', ParseIntPipe) id: number) {
     return this.consumoService.eliminar(id);

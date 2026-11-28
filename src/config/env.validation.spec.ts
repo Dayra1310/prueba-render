@@ -1,0 +1,60 @@
+import { validarEntorno } from './env.validation';
+
+describe('validarEntorno', () => {
+  const base = {
+    DB_HOST: 'localhost',
+    DB_PORT: '3306',
+    DB_USERNAME: 'root',
+    DB_PASSWORD: '',
+    DB_DATABASE: 'hotel_boutique',
+    JWT_SECRET: 'x'.repeat(32),
+  };
+
+  it('aplica valores por defecto y convierte tipos', () => {
+    const variables = validarEntorno({
+      ...base,
+      PORT: '',
+      DB_SYNCHRONIZE: 'TRUE',
+    });
+
+    expect(variables.PORT).toBe(3000);
+    expect(variables.DB_PORT).toBe(3306);
+    expect(variables.DB_SYNCHRONIZE).toBe(true);
+    expect(variables.DB_LOGGING).toBe(false);
+    expect(variables.JWT_EXPIRES_IN).toBe('8h');
+    expect(variables.BCRYPT_SALT_ROUNDS).toBe(10);
+    expect(variables.SWAGGER_ENABLED).toBe(true);
+  });
+
+  it('falla si falta una variable obligatoria', () => {
+    expect(() => validarEntorno({ ...base, DB_HOST: undefined })).toThrow(
+      /DB_HOST/,
+    );
+  });
+
+  it('exige un JWT_SECRET de al menos 32 caracteres', () => {
+    expect(() => validarEntorno({ ...base, JWT_SECRET: 'corto' })).toThrow(
+      /JWT_SECRET/,
+    );
+  });
+
+  describe('TZ', () => {
+    const original = process.env.TZ;
+    afterEach(() => {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    });
+
+    it('aplica la zona horaria del hotel', () => {
+      validarEntorno({ ...base, TZ: 'Asia/Tokyo' });
+
+      // Jest aísla process.env, así que aquí solo se comprueba la asignación;
+      // el efecto sobre Date se verifica ejecutando la API con Node.
+      expect(process.env.TZ).toBe('Asia/Tokyo');
+    });
+
+    it('rechaza una zona horaria inválida', () => {
+      expect(() => validarEntorno({ ...base, TZ: 'Bogota' })).toThrow(/TZ/);
+    });
+  });
+});

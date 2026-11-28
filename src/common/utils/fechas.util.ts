@@ -64,3 +64,10 @@ export function estaDentroDelRango(
   const dia = aFechaISO(fecha);
   return dia >= aFechaISO(desde) && dia <= aFechaISO(hasta);
 }
+
+/** Suma (o resta) días a una fecha y la devuelve como YYYY-MM-DD. */
+export function sumarDias(fecha: string | Date, dias: number): string {
+  const [anio, mes, dia] = aFechaISO(fecha).split('-').map(Number);
+  const resultado = new Date(Date.UTC(anio, mes - 1, dia + dias));
+  return resultado.toISOString().slice(0, 10);
+}

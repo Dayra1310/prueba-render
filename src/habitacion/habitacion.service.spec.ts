@@ -100,6 +100,10 @@ describe('HabitacionService', () => {
         expect.stringContaining('NOT EXISTS'),
         { fechaEntrada: '2026-01-10', fechaSalida: '2026-01-12' },
       );
+      expect(consulta.where).toHaveBeenCalledWith(
+        expect.stringContaining("estadia.estado <> 'CANCELADA'"),
+        expect.anything(),
+      );
       expect(consulta.andWhere).not.toHaveBeenCalled();
     });
 

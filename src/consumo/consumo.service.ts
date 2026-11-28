@@ -1,10 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Consumo } from './entities/consumo.entity';
 import { Estadia } from '../estadia/entities/estadia.entity';
 import { CreateConsumoDto } from './dto/create-consumo.dto';
 import { UpdateConsumoDto } from './dto/update-consumo.dto';
+import { EstadoEstadia } from '../estadia/enums/estado-estadia.enum';
 import {
   aFechaISO,
   calcularNoches,
@@ -13,6 +19,10 @@ import {
 
 export interface CuentaHuesped {
   estadia_id: number;
+  estado: EstadoEstadia;
+  fecha_entrada: string;
+  fecha_salida: string;
+  fecha_checkout: Date | null;
   habitacion_numero: string;
   tipo_habitacion: string;
   noches: number;
@@ -40,9 +50,26 @@ export class ConsumoService {
     private readonly repositorioEstadia: Repository<Estadia>,
   ) {}
 
+  /** Solo las estadías activas admiten cambios en sus consumos (tras el check-out o la cancelación, la cuenta queda cerrada). */
+  private validarEstadiaActiva(estadia: Estadia): void {
+    if (estadia.estado === EstadoEstadia.FINALIZADA) {
+      throw new ConflictException(
+        `La estadía ${estadia.id} ya hizo check-out; su cuenta está cerrada.`,
+      );
+    }
+
+    if (estadia.estado === EstadoEstadia.CANCELADA) {
+      throw new ConflictException(
+        `La estadía ${estadia.id} está cancelada y no admite consumos.`,
+      );
+    }
+  }
+
   /** Un consumo solo puede registrarse entre la fecha de entrada y la de salida de su estadía. */
   private validarFechaDentroDeEstadia(fecha: Date, estadia: Estadia): void {
-    if (!estaDentroDelRango(fecha, estadia.fecha_entrada, estadia.fecha_salida)) {
+    if (
+      !estaDentroDelRango(fecha, estadia.fecha_entrada, estadia.fecha_salida)
+    ) {
       throw new BadRequestException(
         `La fecha del consumo (${aFechaISO(fecha)}) debe estar entre ${aFechaISO(estadia.fecha_entrada)} y ${aFechaISO(estadia.fecha_salida)}, las fechas de la estadía ${estadia.id}.`,
       );
@@ -60,6 +87,10 @@ export class ConsumoService {
         },
         consumos: true,
       },
+      // La cuenta lista los consumos en orden cronológico.
+      order: {
+        consumos: { fecha: 'ASC', id: 'ASC' },
+      },
     });
 
     if (!estadia) {
@@ -73,6 +104,8 @@ export class ConsumoService {
     const estadia = await this.obtenerEstadiaOFallar(
       crearConsumoDto.estadia_id,
     );
+
+    this.validarEstadiaActiva(estadia);
 
     const fecha = crearConsumoDto.fecha
       ? new Date(crearConsumoDto.fecha)
@@ -125,10 +158,13 @@ export class ConsumoService {
   ): Promise<Consumo> {
     const consumo = await this.obtenerPorId(id);
 
+    this.validarEstadiaActiva(consumo.estadia);
+
     if (actualizarConsumoDto.estadia_id !== undefined) {
       const estadia = await this.obtenerEstadiaOFallar(
         actualizarConsumoDto.estadia_id,
       );
+      this.validarEstadiaActiva(estadia);
       consumo.estadia = estadia;
     }
 
@@ -156,16 +192,14 @@ export class ConsumoService {
 
   async eliminar(id: number): Promise<void> {
     const consumo = await this.obtenerPorId(id);
+    this.validarEstadiaActiva(consumo.estadia);
     await this.repositorioConsumo.remove(consumo);
   }
 
   async obtenerCuentaPorEstadia(estadiaId: number): Promise<CuentaHuesped> {
     const estadia = await this.obtenerEstadiaOFallar(estadiaId);
 
-    const noches = calcularNoches(
-      estadia.fecha_entrada,
-      estadia.fecha_salida,
-    );
+    const noches = calcularNoches(estadia.fecha_entrada, estadia.fecha_salida);
 
     const precioNocheAplicado = Number(estadia.precio_noche_aplicado);
     const subtotalEstadia = precioNocheAplicado * noches;
@@ -190,6 +224,10 @@ export class ConsumoService {
 
     return {
       estadia_id: estadia.id,
+      estado: estadia.estado,
+      fecha_entrada: aFechaISO(estadia.fecha_entrada),
+      fecha_salida: aFechaISO(estadia.fecha_salida),
+      fecha_checkout: estadia.fecha_checkout,
       habitacion_numero: estadia.habitacion.numero,
       tipo_habitacion: estadia.habitacion.tipo_habitacion.nombre,
       noches,

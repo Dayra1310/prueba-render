@@ -1,0 +1,158 @@
+import { plainToInstance, Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsTimeZone,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+
+const aNumero = ({ value }: { value: unknown }) => Number(value);
+
+const aBooleano = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() === 'true' : value;
+
+/**
+ * Variables de entorno de la API. Si falta una obligatoria o tiene un valor
+ * inválido, la aplicación no arranca y muestra qué variable corregir.
+ * Los valores de ejemplo están en `.env.example`.
+ */
+export class VariablesEntorno {
+  // --- Servidor
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT: number = 3000;
+
+  @IsOptional()
+  @IsString()
+  CORS_ORIGIN: string = '*';
+
+  /**
+   * Zona horaria del hotel (IANA, p. ej. America/Bogota). Define qué día es
+   * "hoy" para el check-out y la fecha por defecto de los consumos, aunque el
+   * servidor esté en otra zona. Sin valor se usa la del servidor.
+   */
+  @IsOptional()
+  @IsTimeZone()
+  TZ?: string;
+
+  // --- Base de datos
+  @IsString()
+  @IsNotEmpty()
+  DB_HOST!: string;
+
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  DB_PORT!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  DB_USERNAME!: string;
+
+  @IsOptional()
+  @IsString()
+  DB_PASSWORD: string = '';
+
+  @IsString()
+  @IsNotEmpty()
+  DB_DATABASE!: string;
+
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  DB_SYNCHRONIZE: boolean = false;
+
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  DB_LOGGING: boolean = false;
+
+  // --- Autenticación
+  @IsString()
+  @MinLength(32, {
+    message: 'JWT_SECRET debe tener al menos 32 caracteres',
+  })
+  JWT_SECRET!: string;
+
+  @IsOptional()
+  @IsString()
+  JWT_EXPIRES_IN: string = '8h';
+
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(8)
+  @Max(15)
+  BCRYPT_SALT_ROUNDS: number = 10;
+
+  // --- Administrador inicial (se crea solo si no existe ningún usuario)
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  ADMIN_USUARIO?: string;
+
+  @IsOptional()
+  @IsString()
+  ADMIN_CORREO?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8, {
+    message: 'ADMIN_PASSWORD debe tener al menos 8 caracteres',
+  })
+  ADMIN_PASSWORD?: string;
+
+  // --- Documentación
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  SWAGGER_ENABLED: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  SWAGGER_PATH: string = 'docs';
+}
+
+export function validarEntorno(
+  configuracion: Record<string, unknown>,
+): VariablesEntorno {
+  // Una variable vacía (por ejemplo `PORT=`) se trata como no definida y
+  // toma el valor por defecto.
+  const definidas = Object.fromEntries(
+    Object.entries(configuracion).filter(
+      ([, valor]) => valor !== undefined && valor !== '',
+    ),
+  );
+
+  const variables = plainToInstance(VariablesEntorno, definidas, {
+    exposeDefaultValues: true,
+  });
+
+  const errores = validateSync(variables, { skipMissingProperties: false });
+
+  if (errores.length > 0) {
+    const detalle = errores
+      .map((error) => Object.values(error.constraints ?? {}).join(', '))
+      .join('\n  - ');
+
+    throw new Error(`Variables de entorno inválidas:\n  - ${detalle}`);
+  }
+
+  // Node aplica el cambio de zona horaria en cuanto se asigna process.env.TZ.
+  if (variables.TZ) {
+    process.env.TZ = variables.TZ;
+  }
+
+  return variables;
+}

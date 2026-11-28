@@ -2,7 +2,12 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from 
 import { HuespedService } from './huesped.service';
 import { CreateHuespedDto } from './dto/create-huesped.dto';
 import { UpdateHuespedDto } from './dto/update-huesped.dto';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Rol } from '../usuario/enums/rol.enum';
 
+@ApiTags('Huéspedes')
+@ApiBearerAuth()
 @Controller('huespedes')
 export class HuespedController {
   constructor(private readonly huespedService: HuespedService) {}
@@ -30,6 +35,7 @@ export class HuespedController {
     return this.huespedService.actualizar(id, actualizarHuespedDto);
   }
 
+  @Roles(Rol.ADMIN)
   @Delete(':id')
   eliminar(@Param('id', ParseIntPipe) id: number) {
     return this.huespedService.eliminar(id);

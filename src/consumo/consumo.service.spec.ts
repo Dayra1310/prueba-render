@@ -1,9 +1,10 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConsumoService } from './consumo.service';
 import { Consumo } from './entities/consumo.entity';
 import { Estadia } from '../estadia/entities/estadia.entity';
+import { EstadoEstadia } from '../estadia/enums/estado-estadia.enum';
 
 describe('ConsumoService', () => {
   let service: ConsumoService;
@@ -25,6 +26,8 @@ describe('ConsumoService', () => {
     fecha_entrada: '2026-01-10',
     fecha_salida: '2026-01-13',
     precio_noche_aplicado: '200.00',
+    estado: EstadoEstadia.ACTIVA,
+    fecha_checkout: null,
     habitacion: { id: 1, numero: '101', tipo_habitacion: { nombre: 'Suite' } },
     consumos: [
       {
@@ -117,5 +120,45 @@ describe('ConsumoService', () => {
       total_acumulado: 771,
     });
     expect(cuenta.consumos.map((c) => c.total)).toEqual([91, 80]);
+  });
+
+  describe('con la estadía finalizada (después del check-out)', () => {
+    const finalizada = { ...estadia, estado: EstadoEstadia.FINALIZADA };
+
+    it('no permite registrar consumos', async () => {
+      repositorioEstadia.findOne.mockResolvedValue(finalizada);
+
+      await expect(
+        service.crear({
+          estadia_id: 5,
+          descripcion: 'Minibar',
+          precio: 10,
+          fecha: '2026-01-11T12:00:00',
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('no permite editar ni eliminar consumos', async () => {
+      repositorioConsumo.findOne.mockResolvedValue({
+        id: 1,
+        fecha: new Date(2026, 0, 11, 10),
+        estadia: finalizada,
+      });
+
+      await expect(service.actualizar(1, { cantidad: 3 })).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(service.eliminar(1)).rejects.toThrow(ConflictException);
+      expect(repositorioConsumo.remove).not.toHaveBeenCalled();
+    });
+
+    it('la cuenta informa el estado de la estadía', async () => {
+      repositorioEstadia.findOne.mockResolvedValue(finalizada);
+
+      const cuenta = await service.obtenerCuentaPorEstadia(5);
+
+      expect(cuenta.estado).toBe(EstadoEstadia.FINALIZADA);
+      expect(cuenta.fecha_entrada).toBe('2026-01-10');
+    });
   });
 });

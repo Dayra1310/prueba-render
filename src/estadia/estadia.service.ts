@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Estadia } from './entities/estadia.entity';
@@ -7,11 +12,14 @@ import { Habitacion } from '../habitacion/entities/habitacion.entity';
 import { Consumo } from '../consumo/entities/consumo.entity';
 import { CreateEstadiaDto } from './dto/create-estadia.dto';
 import { UpdateEstadiaDto } from './dto/update-estadia.dto';
+import { EstadoEstadia } from './enums/estado-estadia.enum';
 import {
   aFechaISO,
   estaDentroDelRango,
+  sumarDias,
   validarRangoFechas,
 } from '../common/utils/fechas.util';
+import { ConsumoService, CuentaHuesped } from '../consumo/consumo.service';
 
 export interface EstadiaConCalculos {
   id: number;
@@ -20,9 +28,19 @@ export interface EstadiaConCalculos {
   fecha_entrada: string;
   fecha_salida: string;
   precio_noche_aplicado: number;
+  estado: EstadoEstadia;
+  fecha_checkout: Date | null;
   noches: number;
   subtotal: number;
 }
+
+/**
+ * Las transacciones que reservan usan READ COMMITTED. Con el nivel por defecto
+ * de MySQL (REPEATABLE READ) la transacción conserva la foto de la base tomada
+ * en su primera lectura, así que tras esperar el bloqueo de la habitación no
+ * vería la estadía que otra reserva simultánea acaba de confirmar.
+ */
+const AISLAMIENTO = 'READ COMMITTED';
 
 @Injectable()
 export class EstadiaService {
@@ -34,7 +52,23 @@ export class EstadiaService {
     private readonly repositorioConsumo: Repository<Consumo>,
 
     private readonly dataSource: DataSource,
+
+    private readonly consumoService: ConsumoService,
   ) {}
+
+  private validarEstadiaActiva(estadia: Estadia): void {
+    if (estadia.estado === EstadoEstadia.FINALIZADA) {
+      throw new ConflictException(
+        `La estadía ${estadia.id} ya hizo check-out y no se puede modificar.`,
+      );
+    }
+
+    if (estadia.estado === EstadoEstadia.CANCELADA) {
+      throw new ConflictException(
+        `La estadía ${estadia.id} está cancelada y no se puede modificar.`,
+      );
+    }
+  }
 
   private async existeSolapamiento(
     manager: EntityManager,
@@ -53,6 +87,10 @@ export class EstadiaService {
       })
       .andWhere('estadia.fecha_salida > :fechaEntrada', {
         fechaEntrada,
+      })
+      // Una estadía cancelada no ocupa la habitación.
+      .andWhere('estadia.estado != :cancelada', {
+        cancelada: EstadoEstadia.CANCELADA,
       });
 
     if (estadiaIdExcluir !== undefined) {
@@ -124,6 +162,8 @@ export class EstadiaService {
       fecha_entrada: aFechaISO(estadia.fecha_entrada),
       fecha_salida: aFechaISO(estadia.fecha_salida),
       precio_noche_aplicado: Number(estadia.precio_noche_aplicado),
+      estado: estadia.estado,
+      fecha_checkout: estadia.fecha_checkout,
       noches,
       subtotal,
     };
@@ -135,46 +175,53 @@ export class EstadiaService {
 
     validarRangoFechas(fechaEntrada, fechaSalida);
 
-    const guardado = await this.dataSource.transaction(async (manager) => {
-      const huesped = await this.obtenerHuespedOFallar(
-        manager,
-        crearEstadiaDto.huesped_id,
-      );
-
-      const habitacion = await this.bloquearHabitacion(
-        manager,
-        crearEstadiaDto.habitacion_id,
-      );
-
-      const existeConflicto = await this.existeSolapamiento(
-        manager,
-        habitacion.id,
-        fechaEntrada,
-        fechaSalida,
-      );
-
-      if (existeConflicto) {
-        throw new ConflictException(
-          `La habitación ${habitacion.numero} ya tiene una estadía registrada durante las fechas seleccionadas.`,
+    const guardado = await this.dataSource.transaction(
+      AISLAMIENTO,
+      async (manager) => {
+        const habitacion = await this.bloquearHabitacion(
+          manager,
+          crearEstadiaDto.habitacion_id,
         );
-      }
 
-      const estadia = manager.create(Estadia, {
-        huesped,
-        habitacion,
-        fecha_entrada: fechaEntrada,
-        fecha_salida: fechaSalida,
-        precio_noche_aplicado: Number(habitacion.tipo_habitacion.precio_noche),
-      });
+        const huesped = await this.obtenerHuespedOFallar(
+          manager,
+          crearEstadiaDto.huesped_id,
+        );
 
-      return await manager.save(estadia);
-    });
+        const existeConflicto = await this.existeSolapamiento(
+          manager,
+          habitacion.id,
+          fechaEntrada,
+          fechaSalida,
+        );
+
+        if (existeConflicto) {
+          throw new ConflictException(
+            `La habitación ${habitacion.numero} ya tiene una estadía registrada durante las fechas seleccionadas.`,
+          );
+        }
+
+        const estadia = manager.create(Estadia, {
+          huesped,
+          habitacion,
+          fecha_entrada: fechaEntrada,
+          fecha_salida: fechaSalida,
+          precio_noche_aplicado: Number(
+            habitacion.tipo_habitacion.precio_noche,
+          ),
+        });
+
+        return await manager.save(estadia);
+      },
+    );
 
     return this.mapearConCalculos(guardado);
   }
 
   async eliminar(id: number): Promise<void> {
     const estadia = await this.obtenerEntidadPorId(id);
+
+    this.validarEstadiaActiva(estadia);
 
     const cantidadConsumos = await this.repositorioConsumo.count({
       where: { estadia: { id: estadia.id } },
@@ -195,6 +242,8 @@ export class EstadiaService {
   ): Promise<EstadiaConCalculos> {
     const estadia = await this.obtenerEntidadPorId(id);
 
+    this.validarEstadiaActiva(estadia);
+
     const fechaEntradaFinal = actualizarEstadiaDto.fecha_entrada
       ? aFechaISO(actualizarEstadiaDto.fecha_entrada)
       : aFechaISO(estadia.fecha_entrada);
@@ -204,70 +253,169 @@ export class EstadiaService {
 
     validarRangoFechas(fechaEntradaFinal, fechaSalidaFinal);
 
-    const guardado = await this.dataSource.transaction(async (manager) => {
-      let huespedFinal = estadia.huesped;
+    const guardado = await this.dataSource.transaction(
+      AISLAMIENTO,
+      async (manager) => {
+        let huespedFinal = estadia.huesped;
 
-      if (actualizarEstadiaDto.huesped_id !== undefined) {
-        huespedFinal = await this.obtenerHuespedOFallar(
+        if (actualizarEstadiaDto.huesped_id !== undefined) {
+          huespedFinal = await this.obtenerHuespedOFallar(
+            manager,
+            actualizarEstadiaDto.huesped_id,
+          );
+        }
+
+        const cambiaHabitacion =
+          actualizarEstadiaDto.habitacion_id !== undefined &&
+          actualizarEstadiaDto.habitacion_id !== estadia.habitacion.id;
+
+        const habitacionFinal = await this.bloquearHabitacion(
           manager,
-          actualizarEstadiaDto.huesped_id,
+          actualizarEstadiaDto.habitacion_id ?? estadia.habitacion.id,
         );
+
+        // El precio aplicado solo cambia si cambia la habitación; si no, se
+        // conserva el precio histórico con el que se registró la estadía.
+        const precioNocheAplicado = cambiaHabitacion
+          ? Number(habitacionFinal.tipo_habitacion.precio_noche)
+          : Number(estadia.precio_noche_aplicado);
+
+        const existeConflicto = await this.existeSolapamiento(
+          manager,
+          habitacionFinal.id,
+          fechaEntradaFinal,
+          fechaSalidaFinal,
+          id,
+        );
+
+        if (existeConflicto) {
+          throw new ConflictException(
+            `La habitación ${habitacionFinal.numero} ya tiene una estadía registrada durante las fechas seleccionadas.`,
+          );
+        }
+
+        const consumos = await manager.find(Consumo, {
+          where: { estadia: { id } },
+        });
+
+        const consumoFueraDeRango = consumos.find(
+          (consumo) =>
+            !estaDentroDelRango(
+              consumo.fecha,
+              fechaEntradaFinal,
+              fechaSalidaFinal,
+            ),
+        );
+
+        if (consumoFueraDeRango) {
+          throw new ConflictException(
+            `No se pueden cambiar las fechas: el consumo ${consumoFueraDeRango.id} quedaría fuera de la estadía.`,
+          );
+        }
+
+        estadia.huesped = huespedFinal;
+        estadia.habitacion = habitacionFinal;
+        estadia.fecha_entrada = fechaEntradaFinal;
+        estadia.fecha_salida = fechaSalidaFinal;
+        estadia.precio_noche_aplicado = precioNocheAplicado;
+
+        return await manager.save(estadia);
+      },
+    );
+
+    return this.mapearConCalculos(guardado);
+  }
+
+  /**
+   * Anula una reserva que no se va a usar y libera la habitación.
+   * Solo se cancelan estadías activas y sin consumos (si el huésped ya
+   * consumió algo, la estadía se cierra con check-out).
+   */
+  async cancelar(id: number): Promise<EstadiaConCalculos> {
+    await this.dataSource.transaction(AISLAMIENTO, async (manager) => {
+      const estadia = await manager.findOne(Estadia, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!estadia) {
+        throw new NotFoundException(`No existe la estadía con ID ${id}`);
       }
 
-      const cambiaHabitacion =
-        actualizarEstadiaDto.habitacion_id !== undefined &&
-        actualizarEstadiaDto.habitacion_id !== estadia.habitacion.id;
+      this.validarEstadiaActiva(estadia);
 
-      const habitacionFinal = await this.bloquearHabitacion(
-        manager,
-        actualizarEstadiaDto.habitacion_id ?? estadia.habitacion.id,
-      );
-
-      // El precio aplicado solo cambia si cambia la habitación; si no, se
-      // conserva el precio histórico con el que se registró la estadía.
-      const precioNocheAplicado = cambiaHabitacion
-        ? Number(habitacionFinal.tipo_habitacion.precio_noche)
-        : Number(estadia.precio_noche_aplicado);
-
-      const existeConflicto = await this.existeSolapamiento(
-        manager,
-        habitacionFinal.id,
-        fechaEntradaFinal,
-        fechaSalidaFinal,
-        id,
-      );
-
-      if (existeConflicto) {
-        throw new ConflictException(
-          `La habitación ${habitacionFinal.numero} ya tiene una estadía registrada durante las fechas seleccionadas.`,
-        );
-      }
-
-      const consumos = await manager.find(Consumo, {
+      const cantidadConsumos = await manager.count(Consumo, {
         where: { estadia: { id } },
       });
 
-      const consumoFueraDeRango = consumos.find(
-        (consumo) =>
-          !estaDentroDelRango(consumo.fecha, fechaEntradaFinal, fechaSalidaFinal),
-      );
-
-      if (consumoFueraDeRango) {
+      if (cantidadConsumos > 0) {
         throw new ConflictException(
-          `No se pueden cambiar las fechas: el consumo ${consumoFueraDeRango.id} quedaría fuera de la estadía.`,
+          `No se puede cancelar la estadía ${id} porque tiene consumos; usa el check-out.`,
         );
       }
 
-      estadia.huesped = huespedFinal;
-      estadia.habitacion = habitacionFinal;
-      estadia.fecha_entrada = fechaEntradaFinal;
-      estadia.fecha_salida = fechaSalidaFinal;
-      estadia.precio_noche_aplicado = precioNocheAplicado;
-
-      return await manager.save(estadia);
+      estadia.estado = EstadoEstadia.CANCELADA;
+      await manager.save(estadia);
     });
 
-    return this.mapearConCalculos(guardado);
+    return await this.obtenerPorId(id);
+  }
+
+  /**
+   * Registra la salida del huésped y cierra la cuenta.
+   * - No se permite antes de la fecha de entrada.
+   * - Si el huésped se va antes de lo previsto, la fecha de salida se acorta
+   *   al día del check-out (mínimo una noche y sin dejar consumos fuera), de
+   *   modo que se cobran solo las noches usadas y la habitación queda libre.
+   * Devuelve la cuenta final de la estadía.
+   */
+  async checkOut(id: number): Promise<CuentaHuesped> {
+    await this.dataSource.transaction(AISLAMIENTO, async (manager) => {
+      const estadia = await manager.findOne(Estadia, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!estadia) {
+        throw new NotFoundException(`No existe la estadía con ID ${id}`);
+      }
+
+      this.validarEstadiaActiva(estadia);
+
+      const ahora = new Date();
+      const hoy = aFechaISO(ahora);
+      const fechaEntrada = aFechaISO(estadia.fecha_entrada);
+
+      if (hoy < fechaEntrada) {
+        throw new BadRequestException(
+          `No se puede hacer check-out antes de la fecha de entrada (${fechaEntrada}).`,
+        );
+      }
+
+      if (hoy < aFechaISO(estadia.fecha_salida)) {
+        const consumos = await manager.find(Consumo, {
+          where: { estadia: { id } },
+        });
+
+        const ultimoDiaConConsumo = consumos
+          .map((consumo) => aFechaISO(consumo.fecha))
+          .reduce((maximo, dia) => (dia > maximo ? dia : maximo), hoy);
+
+        const minimoUnaNoche = sumarDias(fechaEntrada, 1);
+
+        estadia.fecha_salida =
+          ultimoDiaConConsumo > minimoUnaNoche
+            ? ultimoDiaConConsumo
+            : minimoUnaNoche;
+      }
+
+      estadia.estado = EstadoEstadia.FINALIZADA;
+      estadia.fecha_checkout = ahora;
+
+      await manager.save(estadia);
+    });
+
+    return await this.consumoService.obtenerCuentaPorEstadia(id);
   }
 
   async obtenerTodos(): Promise<EstadiaConCalculos[]> {

@@ -15,5 +15,8 @@ import { ConsumoService } from './consumo.service';
   providers: [
     ConsumoService,
   ],
+  exports: [
+    ConsumoService,
+  ],
 })
 export class ConsumoModule {}

@@ -49,6 +49,9 @@ Desarrollar una API REST que permita automatizar y centralizar la gestión hotel
 | **class-transformer**    | Transformación de datos de los DTOs         |
 | **DTOs**                 | Transferencia y validación de datos         |
 | **Variables de entorno** | Configuración de credenciales y parámetros  |
+| **JWT (@nestjs/jwt)**    | Autenticación con tokens                    |
+| **bcryptjs**             | Hash de contraseñas                         |
+| **Swagger**              | Documentación interactiva de la API         |
 | **Postman**              | Pruebas de los endpoints de la API          |
 | **Git / GitHub**         | Control de versiones y trabajo colaborativo |
 
@@ -167,25 +170,47 @@ npm install @nestjs/mapped-types
 
 ## 3. Crear la base de datos
 
-La API usa `synchronize: false`, así que TypeORM **no** crea las tablas. Ejecuta el script del esquema una sola vez:
+Con `DB_SYNCHRONIZE=false` (recomendado), TypeORM **no** crea las tablas.
+
+**Base nueva:** ejecuta el esquema completo una sola vez.
 
 ```bash
 mysql -u root -p < database/hotel_boutique.sql
 ```
 
+**Base creada con una versión anterior:** aplica las migraciones pendientes de `database/migraciones/`, en orden.
+
+```bash
+mysql -u root -p hotel_boutique < database/migraciones/001_autenticacion_y_checkout.sql
+mysql -u root -p hotel_boutique < database/migraciones/002_alinear_nombres_con_typeorm.sql
+```
+
+Las migraciones se pueden ejecutar varias veces sin efectos secundarios. La 002 deja los índices y las claves foráneas con los nombres que espera TypeORM, así que activar `DB_SYNCHRONIZE=true` no altera la base.
+
+Errores de datos: los duplicados y las violaciones de claves foráneas responden `409` o `400` con un mensaje en español, incluso cuando dos peticiones simultáneas se adelantan a las validaciones. Los errores de validación de los DTOs también se devuelven en español.
+
 ---
 
 ## 4. Configurar las variables de entorno
 
-Copia `.env.example` como `.env` y completa las credenciales de MySQL:
+Copia `.env.example` como `.env` y ajusta los valores. Las variables se validan al arrancar: si falta una obligatoria o tiene un valor inválido, la API no inicia y muestra cuál corregir.
 
-```env
-DB_HOST=localhost
-DB_PORT=3306
-DB_USERNAME=root
-DB_PASSWORD=
-DB_DATABASE=hotel_boutique
-```
+| Variable | Valor de ejemplo | Descripción |
+| -------- | ---------------- | ----------- |
+| `PORT` | `3000` | Puerto HTTP de la API |
+| `CORS_ORIGIN` | `*` | Orígenes permitidos, separados por coma |
+| `TZ` | `America/Bogota` | Zona horaria del hotel: define qué día es "hoy" para el check-out y los consumos |
+| `DB_HOST` / `DB_PORT` | `localhost` / `3306` | Servidor MySQL |
+| `DB_USERNAME` / `DB_PASSWORD` | `root` / *(vacío)* | Credenciales de MySQL |
+| `DB_DATABASE` | `hotel_boutique` | Nombre de la base |
+| `DB_SYNCHRONIZE` | `false` | `true` hace que TypeORM ajuste las tablas a las entidades (solo desarrollo) |
+| `DB_LOGGING` | `false` | `true` muestra en consola el SQL ejecutado |
+| `JWT_SECRET` | *(mínimo 32 caracteres)* | Secreto para firmar los tokens. **Cámbialo en cada entorno** |
+| `JWT_EXPIRES_IN` | `8h` | Duración del token (`15m`, `8h`, `7d`...) |
+| `BCRYPT_SALT_ROUNDS` | `10` | Costo del hash de contraseñas (8 a 15) |
+| `ADMIN_USUARIO` / `ADMIN_CORREO` / `ADMIN_PASSWORD` | `admin` / `admin@bluehorizon.com` / `Admin12345` | Administrador que se crea al arrancar si no hay usuarios |
+| `SWAGGER_ENABLED` | `true` | Publica la documentación interactiva |
+| `SWAGGER_PATH` | `docs` | Ruta de la documentación |
 
 ---
 
@@ -197,6 +222,8 @@ Modo desarrollo:
 npm run start:dev
 ```
 
+Documentación interactiva (Swagger): `http://localhost:3000/docs`
+
 Pruebas unitarias:
 
 ```bash
@@ -205,15 +232,35 @@ npm test
 
 ---
 
+# 🔑 Autenticación y roles
+
+Todas las rutas exigen un token JWT, excepto `GET /` y `POST /auth/login`.
+
+1. Inicia sesión con `POST /auth/login` y el cuerpo `{ "usuario": "admin", "password": "Admin12345" }`. Sirve el nombre de usuario o el correo.
+2. Envía el token recibido en cada petición: `Authorization: Bearer <access_token>`. En Swagger, usa el botón **Authorize**.
+3. Cambia la contraseña del administrador inicial con `PATCH /auth/password`.
+
+| Rol | Permisos |
+| --- | -------- |
+| `ADMIN` | Todo, incluida la gestión de usuarios, crear/editar/eliminar tipos de habitación y habitaciones, y eliminar huéspedes, estadías y consumos |
+| `RECEPCIONISTA` | Consultar todo; registrar y editar huéspedes, estadías y consumos; consultar la disponibilidad y la cuenta; cancelar estadías y hacer check-out |
+
+Los usuarios no se borran: `DELETE /usuarios/:id` los desactiva, y un usuario desactivado pierde el acceso de inmediato, aunque su token no haya expirado.
+
+---
+
 # 🔗 Endpoints
 
 | Recurso | Rutas |
 | ------- | ----- |
+| Autenticación | `POST /auth/login`, `GET /auth/perfil`, `PATCH /auth/password` |
+| Usuarios (ADMIN) | `POST/GET /usuarios`, `GET/PATCH/DELETE /usuarios/:id` |
 | Tipos de habitación | `POST/GET /tipos-habitacion`, `GET/PATCH/DELETE /tipos-habitacion/:id` |
 | Habitaciones | `POST/GET /habitaciones`, `GET/PATCH/DELETE /habitaciones/:id` |
 | Disponibilidad | `GET /habitaciones/disponibles?fecha_entrada=YYYY-MM-DD&fecha_salida=YYYY-MM-DD[&tipo_habitacion_id=N]` |
 | Huéspedes | `POST/GET /huespedes`, `GET/PATCH/DELETE /huespedes/:id` |
 | Estadías | `POST/GET /estadias`, `GET/PATCH/DELETE /estadias/:id` |
+| Check-out y cancelación | `POST /estadias/:id/check-out`, `POST /estadias/:id/cancelar` |
 | Consumos | `POST/GET /consumos`, `GET/PATCH/DELETE /consumos/:id` |
 | Cuenta del huésped | `GET /consumos/cuenta/:estadiaId` |
 
@@ -223,6 +270,9 @@ Reglas de negocio principales:
 * Una habitación no puede tener dos estadías con fechas solapadas. Las reservas se procesan dentro de una transacción con bloqueo sobre la habitación, así que dos solicitudes simultáneas no pueden ocupar el mismo cuarto.
 * La estadía guarda el precio por noche vigente al reservar (`precio_noche_aplicado`).
 * Un consumo solo puede registrarse entre la fecha de entrada y la de salida de su estadía.
+* **Estados de la estadía:** `ACTIVA` (reservada o en curso), `CANCELADA` y `FINALIZADA`. Una estadía cancelada no ocupa la habitación ni cuenta para la disponibilidad.
+* **Cancelación:** solo se cancelan estadías activas sin consumos. Si el huésped ya consumió algo, la estadía se cierra con check-out.
+* **Check-out:** cierra la estadía (`estado = FINALIZADA`) y devuelve la cuenta final. No se puede hacer antes de la fecha de entrada. Si el huésped se va antes de lo previsto, la fecha de salida se acorta al día del check-out (mínimo una noche): se cobran solo las noches usadas y la habitación queda disponible. Después del check-out o de la cancelación no se puede modificar ni eliminar la estadía, ni sus consumos.
 * No se pueden eliminar registros con historial: un tipo con habitaciones, una habitación o un huésped con estadías, ni una estadía con consumos. En esos casos la API responde `409 Conflict`.
 
 ---

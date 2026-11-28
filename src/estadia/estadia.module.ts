@@ -6,6 +6,7 @@ import { Habitacion } from '../habitacion/entities/habitacion.entity';
 import { Consumo } from '../consumo/entities/consumo.entity';
 import { EstadiaController } from './estadia.controller';
 import { EstadiaService } from './estadia.service';
+import { ConsumoModule } from '../consumo/consumo.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { EstadiaService } from './estadia.service';
       Habitacion,
       Consumo,
     ]),
+    ConsumoModule,
   ],
   controllers: [
     EstadiaController,
