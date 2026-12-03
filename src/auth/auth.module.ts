@@ -32,5 +32,8 @@ import { RolesGuard } from './guards/roles.guard';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
+  // AuthService se exporta para que el canal WebSocket valide los tokens
+  // con la misma regla que las rutas HTTP.
+  exports: [AuthService],
 })
 export class AuthModule {}

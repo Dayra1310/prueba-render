@@ -277,6 +277,43 @@ Reglas de negocio principales:
 
 ---
 
+# ⚡ Tiempo real (WebSocket)
+
+Canal Socket.IO en el espacio de nombres `/tiempo-real` (RF-01). Solo se conecta personal autenticado: el token JWT se envía en `auth.token` (también se acepta la cabecera `Authorization: Bearer <token>`). Los orígenes permitidos son los mismos de `CORS_ORIGIN`.
+
+```js
+import { io } from 'socket.io-client';
+
+const socket = io('http://localhost:3000/tiempo-real', { auth: { token } });
+
+socket.on('connect_error', (error) => {
+  // error.message === 'No autorizado'; el motivo viene en error.data.motivo
+});
+
+socket.on('ocupacion.actualizada', (cambio) => {
+  // Actualizar el tablero de ocupación
+});
+```
+
+El evento `ocupacion.actualizada` se emite después de confirmar en la base de datos cada vez que una estadía se crea, se modifica, se cancela, hace check-out o se elimina. Las operaciones rechazadas no generan eventos y el contenido no incluye datos personales del huésped:
+
+```json
+{
+  "accion": "CREADA | MODIFICADA | CANCELADA | CHECKOUT | ELIMINADA",
+  "estadia": { "id": 25, "estado": "ACTIVA", "fecha_entrada": "2026-12-10", "fecha_salida": "2026-12-12" },
+  "habitacion": { "id": 1, "numero": "101" },
+  "habitacion_anterior": null,
+  "realizado_por": { "id": 2, "usuario": "laura" },
+  "fecha": "2026-12-03T15:42:00.000Z"
+}
+```
+
+`habitacion_anterior` indica la habitación que quedó libre cuando una estadía cambia de habitación.
+
+Los cambios de estadía se publican internamente como el evento de dominio `estadia.cambiada` (`src/estadia/eventos`). Otros módulos, como las notificaciones por correo, pueden escucharlo con `@OnEvent('estadia.cambiada')` sin modificar `EstadiaService`.
+
+---
+
 # 👥 Equipo de Desarrollo
 
 El proyecto es desarrollado de manera colaborativa por un equipo de cuatro integrantes.
