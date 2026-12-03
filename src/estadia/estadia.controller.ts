@@ -18,6 +18,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Rol } from '../usuario/enums/rol.enum';
 import { UsuarioActual } from '../auth/decorators/usuario-actual.decorator';
 import type { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
+import { RateLimit } from '../rate-limit/rate-limit-policy.decorator';
 
 @ApiTags('Estadías')
 @ApiBearerAuth()
@@ -25,6 +26,7 @@ import type { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.
 export class EstadiaController {
   constructor(private readonly estadiaService: EstadiaService) {}
 
+  @RateLimit('escritura')
   @Post()
   crear(
     @Body() crearEstadiaDto: CreateEstadiaDto,
@@ -34,6 +36,7 @@ export class EstadiaController {
   }
 
   /** Anula una reserva sin consumos y libera la habitación. */
+  @RateLimit('escritura')
   @Post(':id/cancelar')
   @HttpCode(HttpStatus.OK)
   cancelar(
@@ -44,6 +47,7 @@ export class EstadiaController {
   }
 
   /** Registra la salida del huésped, cierra la cuenta y devuelve la cuenta final. */
+  @RateLimit('escritura')
   @Post(':id/check-out')
   @HttpCode(HttpStatus.OK)
   checkOut(

@@ -14,6 +14,7 @@ import { CambiarPasswordDto } from './dto/cambiar-password.dto';
 import { Publico } from './decorators/publico.decorator';
 import { UsuarioActual } from './decorators/usuario-actual.decorator';
 import type { UsuarioAutenticado } from './interfaces/usuario-autenticado.interface';
+import { RateLimit } from '../rate-limit/rate-limit-policy.decorator';
 
 @ApiTags('Autenticación')
 @Controller('auth')
@@ -22,6 +23,7 @@ export class AuthController {
 
   /** Inicia sesión con usuario (o correo) y contraseña y devuelve un token JWT. */
   @Publico()
+  @RateLimit('login')
   @Post('login')
   @HttpCode(HttpStatus.OK)
   login(@Body() loginDto: LoginDto) {

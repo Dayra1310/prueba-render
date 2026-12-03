@@ -23,8 +23,27 @@ describe('validarEntorno', () => {
     expect(variables.DB_LOGGING).toBe(false);
     expect(variables.JWT_EXPIRES_IN).toBe('8h');
     expect(variables.BCRYPT_SALT_ROUNDS).toBe(10);
+    expect(variables.THROTTLE_TTL).toBe(60000);
+    expect(variables.THROTTLE_LIMIT).toBe(100);
+    expect(variables.THROTTLE_LOGIN_LIMIT).toBe(5);
+    expect(variables.THROTTLE_ESCRITURA_LIMIT).toBe(30);
     expect(variables.SWAGGER_ENABLED).toBe(true);
     expect(variables.ALERTA_CONSUMO_UMBRAL).toBe(200000);
+  });
+
+  it.each([
+    ['THROTTLE_TTL', '0'],
+    ['THROTTLE_TTL', '-1'],
+    ['THROTTLE_TTL', '1.5'],
+    ['THROTTLE_TTL', ''],
+    ['THROTTLE_LIMIT', '0'],
+    ['THROTTLE_LOGIN_LIMIT', '-1'],
+    ['THROTTLE_ESCRITURA_LIMIT', '2.5'],
+    ['THROTTLE_ESCRITURA_LIMIT', 'no-numérico'],
+  ])('rechaza %s=%s', (variable, valor) => {
+    expect(() => validarEntorno({ ...base, [variable]: valor })).toThrow(
+      new RegExp(variable),
+    );
   });
 
   it('falla si falta una variable obligatoria', () => {
