@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { TipoHabitacionController } from './tipo-habitacion.controller';
-import { TipoHabitacionService } from './tipo-habitacion.service';
+import { TipoHabitacionController } from '../../../src/tipo-habitacion/tipo-habitacion.controller';
+import { TipoHabitacionService } from '../../../src/tipo-habitacion/tipo-habitacion.service';
 
 describe('TipoHabitacionController', () => {
   let controller: TipoHabitacionController;

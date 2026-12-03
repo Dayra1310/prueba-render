@@ -96,6 +96,14 @@ export class VariablesEntorno {
   @Max(15)
   BCRYPT_SALT_ROUNDS: number = 10;
 
+  // --- Alertas en tiempo real (RF-02)
+  /** Un consumo cuyo total (precio × cantidad) supere este valor genera alerta. */
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(0)
+  ALERTA_CONSUMO_UMBRAL: number = 200000;
+
   // --- Administrador inicial (se crea solo si no existe ningún usuario)
   @IsOptional()
   @IsString()

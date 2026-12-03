@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import { traducirErrorBaseDatos } from './error-base-datos.filter';
+import { traducirErrorBaseDatos } from '../../../src/common/filtros/error-base-datos.filter';
 
 const errorMysql = (code: string, sqlMessage = '') =>
   new QueryFailedError(

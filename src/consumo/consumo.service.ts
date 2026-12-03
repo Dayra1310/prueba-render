@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Consumo } from './entities/consumo.entity';
@@ -16,6 +17,11 @@ import {
   calcularNoches,
   estaDentroDelRango,
 } from '../common/utils/fechas.util';
+import { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
+import {
+  ConsumoRegistradoEvento,
+  EVENTO_CONSUMO_REGISTRADO,
+} from './eventos/consumo-registrado.evento';
 
 export interface CuentaHuesped {
   estadia_id: number;
@@ -48,6 +54,8 @@ export class ConsumoService {
 
     @InjectRepository(Estadia)
     private readonly repositorioEstadia: Repository<Estadia>,
+
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /** Solo las estadías activas admiten cambios en sus consumos (tras el check-out o la cancelación, la cuenta queda cerrada). */
@@ -100,7 +108,10 @@ export class ConsumoService {
     return estadia;
   }
 
-  async crear(crearConsumoDto: CreateConsumoDto): Promise<Consumo> {
+  async crear(
+    crearConsumoDto: CreateConsumoDto,
+    actor: UsuarioAutenticado,
+  ): Promise<Consumo> {
     const estadia = await this.obtenerEstadiaOFallar(
       crearConsumoDto.estadia_id,
     );
@@ -121,7 +132,26 @@ export class ConsumoService {
       fecha,
     });
 
-    return await this.repositorioConsumo.save(consumo);
+    const guardado = await this.repositorioConsumo.save(consumo);
+
+    // Se publica después de guardar: un consumo rechazado no genera eventos.
+    this.eventEmitter.emit(
+      EVENTO_CONSUMO_REGISTRADO,
+      new ConsumoRegistradoEvento(
+        {
+          id: guardado.id,
+          descripcion: guardado.descripcion,
+          precio: Number(guardado.precio),
+          cantidad: guardado.cantidad,
+          total: Number(guardado.precio) * guardado.cantidad,
+        },
+        estadia.id,
+        { id: estadia.habitacion.id, numero: estadia.habitacion.numero },
+        actor,
+      ),
+    );
+
+    return guardado;
   }
 
   async obtenerTodos(): Promise<Consumo[]> {

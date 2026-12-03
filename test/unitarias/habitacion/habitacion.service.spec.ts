@@ -5,10 +5,10 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { HabitacionService } from './habitacion.service';
-import { Habitacion } from './entities/habitacion.entity';
-import { TipoHabitacion } from '../tipo-habitacion/entities/tipo-habitacion.entity';
-import { Estadia } from '../estadia/entities/estadia.entity';
+import { HabitacionService } from '../../../src/habitacion/habitacion.service';
+import { Habitacion } from '../../../src/habitacion/entities/habitacion.entity';
+import { TipoHabitacion } from '../../../src/tipo-habitacion/entities/tipo-habitacion.entity';
+import { Estadia } from '../../../src/estadia/entities/estadia.entity';
 
 describe('HabitacionService', () => {
   let service: HabitacionService;

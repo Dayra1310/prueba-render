@@ -1,4 +1,4 @@
-import { origenesPermitidos } from './cors';
+import { origenesPermitidos } from '../../../src/config/cors';
 
 describe('origenesPermitidos', () => {
   it('* permite cualquier origen', () => {

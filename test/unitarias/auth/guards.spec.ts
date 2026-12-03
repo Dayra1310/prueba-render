@@ -4,12 +4,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { JwtAuthGuard } from './jwt-auth.guard';
-import { RolesGuard } from './roles.guard';
-import { ES_PUBLICO } from '../decorators/publico.decorator';
-import { ROLES } from '../decorators/roles.decorator';
-import { Rol } from '../../usuario/enums/rol.enum';
-import { AuthService } from '../auth.service';
+import { JwtAuthGuard } from '../../../src/auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../src/auth/guards/roles.guard';
+import { ES_PUBLICO } from '../../../src/auth/decorators/publico.decorator';
+import { ROLES } from '../../../src/auth/decorators/roles.decorator';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
+import { AuthService } from '../../../src/auth/auth.service';
 
 function crearContexto(
   peticion: Record<string, unknown>,

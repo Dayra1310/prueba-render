@@ -1,9 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { TipoHabitacionService } from './tipo-habitacion.service';
-import { TipoHabitacion } from './entities/tipo-habitacion.entity';
-import { Habitacion } from '../habitacion/entities/habitacion.entity';
+import { TipoHabitacionService } from '../../../src/tipo-habitacion/tipo-habitacion.service';
+import { TipoHabitacion } from '../../../src/tipo-habitacion/entities/tipo-habitacion.entity';
+import { Habitacion } from '../../../src/habitacion/entities/habitacion.entity';
 
 describe('TipoHabitacionService', () => {
   let service: TipoHabitacionService;

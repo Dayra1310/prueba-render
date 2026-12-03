@@ -6,20 +6,20 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { EstadiaService } from './estadia.service';
-import { Estadia } from './entities/estadia.entity';
-import { Consumo } from '../consumo/entities/consumo.entity';
-import { Huesped } from '../huesped/entities/huesped.entity';
-import { Habitacion } from '../habitacion/entities/habitacion.entity';
-import { ConsumoService } from '../consumo/consumo.service';
-import { EstadoEstadia } from './enums/estado-estadia.enum';
+import { EstadiaService } from '../../../src/estadia/estadia.service';
+import { Estadia } from '../../../src/estadia/entities/estadia.entity';
+import { Consumo } from '../../../src/consumo/entities/consumo.entity';
+import { Huesped } from '../../../src/huesped/entities/huesped.entity';
+import { Habitacion } from '../../../src/habitacion/entities/habitacion.entity';
+import { ConsumoService } from '../../../src/consumo/consumo.service';
+import { EstadoEstadia } from '../../../src/estadia/enums/estado-estadia.enum';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AccionEstadia,
   EVENTO_ESTADIA_CAMBIADA,
   EstadiaCambiadaEvento,
-} from './eventos/estadia-cambiada.evento';
-import { Rol } from '../usuario/enums/rol.enum';
+} from '../../../src/estadia/eventos/estadia-cambiada.evento';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
 
 describe('EstadiaService', () => {
   let service: EstadiaService;
