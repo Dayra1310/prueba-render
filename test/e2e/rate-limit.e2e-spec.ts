@@ -13,12 +13,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Request } from 'express';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AuthController } from '../src/auth/auth.controller';
-import { AuthService } from '../src/auth/auth.service';
-import { appModule } from '../src/config/config.module';
-import { EstadiaController } from '../src/estadia/estadia.controller';
-import { EstadiaService } from '../src/estadia/estadia.service';
-import { RateLimitModule } from '../src/rate-limit/rate-limit.module';
+import { AuthController } from '../../src/auth/auth.controller';
+import { AuthService } from '../../src/auth/auth.service';
+import { appModule } from '../../src/config/config.module';
+import { EstadiaController } from '../../src/estadia/estadia.controller';
+import { EstadiaService } from '../../src/estadia/estadia.service';
+import { RateLimitModule } from '../../src/rate-limit/rate-limit.module';
 
 const testConfig = new ConfigService({
   THROTTLE_TTL: 2000,

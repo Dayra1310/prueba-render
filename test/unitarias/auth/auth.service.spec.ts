@@ -2,9 +2,9 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { AuthService } from './auth.service';
-import { UsuarioService } from '../usuario/usuario.service';
-import { Rol } from '../usuario/enums/rol.enum';
+import { AuthService } from '../../../src/auth/auth.service';
+import { UsuarioService } from '../../../src/usuario/usuario.service';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
 
 describe('AuthService', () => {
   let service: AuthService;

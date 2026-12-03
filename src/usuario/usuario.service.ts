@@ -6,6 +6,7 @@ import {
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Repository } from 'typeorm';
@@ -14,6 +15,11 @@ import { CreateUsuarioDto } from './dto/create-usuario.dto';
 import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import { Rol } from './enums/rol.enum';
 import { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
+import {
+  EVENTO_USUARIO_ACCESO_CAMBIADO,
+  MotivoCambioAcceso,
+  UsuarioAccesoCambiadoEvento,
+} from './eventos/usuario-acceso-cambiado.evento';
 
 @Injectable()
 export class UsuarioService implements OnApplicationBootstrap {
@@ -24,6 +30,8 @@ export class UsuarioService implements OnApplicationBootstrap {
     private readonly repositorioUsuario: Repository<Usuario>,
 
     private readonly configService: ConfigService,
+
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /** Crea el administrador inicial definido en el .env si no hay usuarios. */
@@ -168,6 +176,8 @@ export class UsuarioService implements OnApplicationBootstrap {
     actual: UsuarioAutenticado,
   ): Promise<Usuario> {
     const usuario = await this.obtenerPorId(id);
+    const estabaActivo = usuario.activo;
+    const rolAnterior = usuario.rol;
 
     // Evita que un administrador se bloquee a sí mismo.
     if (id === actual.id) {
@@ -192,6 +202,23 @@ export class UsuarioService implements OnApplicationBootstrap {
     }
 
     await this.repositorioUsuario.save(usuario);
+
+    // Si el cambio invalida las sesiones abiertas (cuenta desactivada o rol
+    // distinto), se avisa para cerrar sus conexiones en tiempo real.
+    const motivo =
+      estabaActivo && usuario.activo === false
+        ? MotivoCambioAcceso.DESACTIVADO
+        : usuario.rol !== rolAnterior
+          ? MotivoCambioAcceso.ROL_CAMBIADO
+          : null;
+
+    if (motivo) {
+      this.eventEmitter.emit(
+        EVENTO_USUARIO_ACCESO_CAMBIADO,
+        new UsuarioAccesoCambiadoEvento(id, motivo),
+      );
+    }
+
     return await this.obtenerPorId(id);
   }
 

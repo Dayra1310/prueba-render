@@ -1,9 +1,9 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { ExtendedError } from 'socket.io';
-import { AutenticadorSocket } from './autenticador-socket';
-import { AuthService } from '../auth/auth.service';
-import { SocketAutenticado } from './interfaces/socket-autenticado.interface';
-import { Rol } from '../usuario/enums/rol.enum';
+import { AutenticadorSocket } from '../../../src/tiempo-real/autenticador-socket';
+import { AuthService } from '../../../src/auth/auth.service';
+import { SocketAutenticado } from '../../../src/tiempo-real/interfaces/socket-autenticado.interface';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
 
 const crearSocket = (
   auth: Record<string, unknown> = {},

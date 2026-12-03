@@ -4,7 +4,7 @@ import {
   calcularNoches,
   estaDentroDelRango,
   validarRangoFechas,
-} from './fechas.util';
+} from '../../../src/common/utils/fechas.util';
 
 describe('fechas.util', () => {
   it('conserva las fechas YYYY-MM-DD sin desfase de zona horaria', () => {

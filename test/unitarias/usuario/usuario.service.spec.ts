@@ -3,9 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { UsuarioService } from './usuario.service';
-import { Usuario } from './entities/usuario.entity';
-import { Rol } from './enums/rol.enum';
+import { UsuarioService } from '../../../src/usuario/usuario.service';
+import { Usuario } from '../../../src/usuario/entities/usuario.entity';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  EVENTO_USUARIO_ACCESO_CAMBIADO,
+  MotivoCambioAcceso,
+} from '../../../src/usuario/eventos/usuario-acceso-cambiado.evento';
 
 describe('UsuarioService', () => {
   let service: UsuarioService;
@@ -27,6 +32,7 @@ describe('UsuarioService', () => {
   };
 
   const admin = { id: 1, usuario: 'admin', rol: Rol.ADMIN };
+  const eventEmitter = { emit: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -37,6 +43,7 @@ describe('UsuarioService', () => {
         UsuarioService,
         { provide: getRepositoryToken(Usuario), useValue: repositorioUsuario },
         { provide: ConfigService, useValue: configService },
+        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
 
@@ -125,5 +132,62 @@ describe('UsuarioService', () => {
     await expect(
       service.actualizar(1, { rol: Rol.RECEPCIONISTA }, admin),
     ).rejects.toThrow('No puedes quitarte el rol ADMIN');
+  });
+
+  describe('evento usuario.acceso-cambiado (RF-02)', () => {
+    const recepcionista = () => ({
+      id: 2,
+      usuario: 'laura',
+      correo: 'laura@bluehorizon.com',
+      rol: Rol.RECEPCIONISTA,
+      activo: true,
+    });
+
+    beforeEach(() => {
+      // Cada lectura devuelve una copia nueva, como haría la base de datos.
+      repositorioUsuario.findOne.mockImplementation(async () =>
+        recepcionista(),
+      );
+    });
+
+    it('se publica al desactivar la cuenta', async () => {
+      await service.desactivar(2, admin);
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTO_USUARIO_ACCESO_CAMBIADO,
+        expect.objectContaining({
+          usuarioId: 2,
+          motivo: MotivoCambioAcceso.DESACTIVADO,
+        }),
+      );
+    });
+
+    it('se publica al cambiar el rol', async () => {
+      await service.actualizar(2, { rol: Rol.ADMIN }, admin);
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        EVENTO_USUARIO_ACCESO_CAMBIADO,
+        expect.objectContaining({ motivo: MotivoCambioAcceso.ROL_CAMBIADO }),
+      );
+    });
+
+    it('no se publica si el cambio no afecta el acceso', async () => {
+      await service.actualizar(2, { nombre: 'Laura Gómez' }, admin);
+      await service.actualizar(2, { rol: Rol.RECEPCIONISTA }, admin);
+
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('no se publica si la actualización falla', async () => {
+      repositorioUsuario.findOne.mockImplementation(async () => ({
+        ...admin,
+        activo: true,
+      }));
+
+      await expect(service.desactivar(1, admin)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
   });
 });

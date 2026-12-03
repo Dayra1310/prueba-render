@@ -208,6 +208,7 @@ Copia `.env.example` como `.env` y ajusta los valores. Las variables se validan 
 | `JWT_SECRET` | *(mínimo 32 caracteres)* | Secreto para firmar los tokens. **Cámbialo en cada entorno** |
 | `JWT_EXPIRES_IN` | `8h` | Duración del token (`15m`, `8h`, `7d`...) |
 | `BCRYPT_SALT_ROUNDS` | `10` | Costo del hash de contraseñas (8 a 15) |
+| `ALERTA_CONSUMO_UMBRAL` | `200000` | Un consumo cuyo total supere este valor genera una alerta para los administradores |
 | `ADMIN_USUARIO` / `ADMIN_CORREO` / `ADMIN_PASSWORD` | `admin` / `admin@bluehorizon.com` / `Admin12345` | Administrador que se crea al arrancar si no hay usuarios |
 | `SWAGGER_ENABLED` | `true` | Publica la documentación interactiva |
 | `SWAGGER_PATH` | `docs` | Ruta de la documentación |
@@ -228,6 +229,15 @@ Pruebas unitarias:
 
 ```bash
 npm test
+```
+
+Las pruebas están centralizadas en la carpeta `test/`, separadas de los módulos de `src/`:
+
+```text
+test/
+ ├── unitarias/            Una carpeta por módulo (auth, estadia, consumo, tiempo-real...)
+ │    └── <modulo>/*.spec.ts
+ └── e2e/                  Pruebas de punta a punta (npm run test:e2e)
 ```
 
 ---
@@ -310,7 +320,43 @@ El evento `ocupacion.actualizada` se emite después de confirmar en la base de d
 
 `habitacion_anterior` indica la habitación que quedó libre cuando una estadía cambia de habitación.
 
-Los cambios de estadía se publican internamente como el evento de dominio `estadia.cambiada` (`src/estadia/eventos`). Otros módulos, como las notificaciones por correo, pueden escucharlo con `@OnEvent('estadia.cambiada')` sin modificar `EstadiaService`.
+### Salas y alertas por rol (RF-02)
+
+Al conectarse, el servidor ubica a cada usuario en tres salas: `personal` (todo el personal), la de su rol (`rol:ADMIN` o `rol:RECEPCIONISTA`, según el rol guardado en la base de datos) y una individual. El cliente no elige sus salas: si pide unirse a una que no le corresponde con el mensaje `sala.unirse`, el servidor responde en el evento `exception` con «No tienes permiso para esta sala».
+
+```js
+socket.emit('sala.unirse', { sala: 'rol:ADMIN' }, (respuesta) => {
+  // { sala: 'rol:ADMIN', unido: true } si la sala corresponde a su rol
+});
+socket.on('exception', (error) => {
+  // { status: 'error', message: 'No tienes permiso para esta sala' }
+});
+```
+
+Solo la sala `rol:ADMIN` recibe el evento `alerta.operativa`, que se emite después de confirmar la operación ante tres hechos:
+
+| Tipo | Cuándo | `monto` |
+| ---- | ------ | ------- |
+| `CHECKOUT` | Se registra un check-out | Total facturado de la cuenta final |
+| `CANCELACION` | Se cancela una estadía | `null` |
+| `CONSUMO_ALTO` | Se registra un consumo cuyo total supera `ALERTA_CONSUMO_UMBRAL` | Valor del consumo (también se envía `umbral`) |
+
+```json
+{
+  "tipo": "CHECKOUT",
+  "estadia_id": 28,
+  "habitacion": { "id": 3, "numero": "203" },
+  "monto": 850000,
+  "umbral": null,
+  "detalle": "Check-out de la habitación 203: 3 noches, 4 consumos, total facturado $ 850.000",
+  "realizado_por": { "id": 2, "usuario": "laura" },
+  "fecha": "2026-12-03T15:38:00.000Z"
+}
+```
+
+Si un administrador desactiva una cuenta o cambia su rol, el servidor cierra las conexiones abiertas de ese usuario y antes le envía `sesion.cerrada` con el motivo (`DESACTIVADO` o `ROL_CAMBIADO`). Si sigue activo, al reconectarse queda en las salas de su rol nuevo.
+
+Los cambios de estadía se publican internamente como el evento de dominio `estadia.cambiada` (`src/estadia/eventos`). Otros módulos, como las notificaciones por correo, pueden escucharlo con `@OnEvent('estadia.cambiada')` sin modificar `EstadiaService`. Del mismo modo existen `consumo.registrado` (`src/consumo/eventos`) y `usuario.acceso-cambiado` (`src/usuario/eventos`).
 
 ---
 

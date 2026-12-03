@@ -1,4 +1,4 @@
-import { validarEntorno } from './env.validation';
+import { validarEntorno } from '../../../src/config/env.validation';
 
 describe('validarEntorno', () => {
   const base = {
@@ -28,6 +28,7 @@ describe('validarEntorno', () => {
     expect(variables.THROTTLE_LOGIN_LIMIT).toBe(5);
     expect(variables.THROTTLE_ESCRITURA_LIMIT).toBe(30);
     expect(variables.SWAGGER_ENABLED).toBe(true);
+    expect(variables.ALERTA_CONSUMO_UMBRAL).toBe(200000);
   });
 
   it.each([
@@ -75,5 +76,15 @@ describe('validarEntorno', () => {
     it('rechaza una zona horaria inválida', () => {
       expect(() => validarEntorno({ ...base, TZ: 'Bogota' })).toThrow(/TZ/);
     });
+  });
+
+  it('valida el umbral de alertas de consumo', () => {
+    expect(
+      validarEntorno({ ...base, ALERTA_CONSUMO_UMBRAL: '150000' })
+        .ALERTA_CONSUMO_UMBRAL,
+    ).toBe(150000);
+    expect(() =>
+      validarEntorno({ ...base, ALERTA_CONSUMO_UMBRAL: '-1' }),
+    ).toThrow(/ALERTA_CONSUMO_UMBRAL/);
   });
 });

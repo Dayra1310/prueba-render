@@ -1,10 +1,16 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ConsumoService } from './consumo.service';
-import { Consumo } from './entities/consumo.entity';
-import { Estadia } from '../estadia/entities/estadia.entity';
-import { EstadoEstadia } from '../estadia/enums/estado-estadia.enum';
+import { ConsumoService } from '../../../src/consumo/consumo.service';
+import { Consumo } from '../../../src/consumo/entities/consumo.entity';
+import { Estadia } from '../../../src/estadia/entities/estadia.entity';
+import { EstadoEstadia } from '../../../src/estadia/enums/estado-estadia.enum';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  ConsumoRegistradoEvento,
+  EVENTO_CONSUMO_REGISTRADO,
+} from '../../../src/consumo/eventos/consumo-registrado.evento';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
 
 describe('ConsumoService', () => {
   let service: ConsumoService;
@@ -16,6 +22,9 @@ describe('ConsumoService', () => {
     save: jest.fn(async (datos) => ({ id: 1, ...datos })),
     remove: jest.fn(),
   };
+
+  const actor = { id: 7, usuario: 'recepcion', rol: Rol.RECEPCIONISTA };
+  const eventEmitter = { emit: jest.fn() };
 
   const repositorioEstadia = {
     findOne: jest.fn(),
@@ -56,6 +65,7 @@ describe('ConsumoService', () => {
         ConsumoService,
         { provide: getRepositoryToken(Consumo), useValue: repositorioConsumo },
         { provide: getRepositoryToken(Estadia), useValue: repositorioEstadia },
+        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
 
@@ -64,23 +74,29 @@ describe('ConsumoService', () => {
 
   it('rechaza un consumo con fecha fuera de la estadía', async () => {
     await expect(
-      service.crear({
-        estadia_id: 5,
-        descripcion: 'Minibar',
-        precio: 10,
-        fecha: '2026-01-20T12:00:00',
-      }),
+      service.crear(
+        {
+          estadia_id: 5,
+          descripcion: 'Minibar',
+          precio: 10,
+          fecha: '2026-01-20T12:00:00',
+        },
+        actor,
+      ),
     ).rejects.toThrow(BadRequestException);
     expect(repositorioConsumo.save).not.toHaveBeenCalled();
   });
 
   it('registra un consumo dentro de la estadía con cantidad 1 por defecto', async () => {
-    await service.crear({
-      estadia_id: 5,
-      descripcion: 'Minibar',
-      precio: 10,
-      fecha: '2026-01-13T09:00:00',
-    });
+    await service.crear(
+      {
+        estadia_id: 5,
+        descripcion: 'Minibar',
+        precio: 10,
+        fecha: '2026-01-13T09:00:00',
+      },
+      actor,
+    );
 
     expect(repositorioConsumo.create).toHaveBeenCalledWith(
       expect.objectContaining({ cantidad: 1, estadia }),
@@ -129,12 +145,15 @@ describe('ConsumoService', () => {
       repositorioEstadia.findOne.mockResolvedValue(finalizada);
 
       await expect(
-        service.crear({
-          estadia_id: 5,
-          descripcion: 'Minibar',
-          precio: 10,
-          fecha: '2026-01-11T12:00:00',
-        }),
+        service.crear(
+          {
+            estadia_id: 5,
+            descripcion: 'Minibar',
+            precio: 10,
+            fecha: '2026-01-11T12:00:00',
+          },
+          actor,
+        ),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -159,6 +178,53 @@ describe('ConsumoService', () => {
 
       expect(cuenta.estado).toBe(EstadoEstadia.FINALIZADA);
       expect(cuenta.fecha_entrada).toBe('2026-01-10');
+    });
+  });
+
+  describe('evento consumo.registrado (RF-02)', () => {
+    it('se publica después de guardar, con el total del consumo', async () => {
+      await service.crear(
+        {
+          estadia_id: 5,
+          descripcion: 'Spa premium',
+          precio: 125000,
+          cantidad: 2,
+          fecha: '2026-01-11T10:00:00',
+        },
+        actor,
+      );
+
+      expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+      const [nombre, evento] = eventEmitter.emit.mock.calls[0] as [
+        string,
+        ConsumoRegistradoEvento,
+      ];
+      expect(nombre).toBe(EVENTO_CONSUMO_REGISTRADO);
+      expect(evento.consumo).toMatchObject({
+        descripcion: 'Spa premium',
+        precio: 125000,
+        cantidad: 2,
+        total: 250000,
+      });
+      expect(evento.estadiaId).toBe(5);
+      expect(evento.habitacion).toEqual({ id: 1, numero: '101' });
+      expect(evento.realizadoPor).toEqual(actor);
+    });
+
+    it('no se publica si el consumo se rechaza', async () => {
+      await expect(
+        service.crear(
+          {
+            estadia_id: 5,
+            descripcion: 'Minibar',
+            precio: 10,
+            fecha: '2026-01-20T12:00:00',
+          },
+          actor,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 });

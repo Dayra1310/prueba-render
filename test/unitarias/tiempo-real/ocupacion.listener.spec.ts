@@ -1,12 +1,12 @@
-import { OcupacionListener } from './ocupacion.listener';
-import { TiempoRealGateway } from './tiempo-real.gateway';
-import { aOcupacionActualizada } from './ocupacion.mapper';
+import { OcupacionListener } from '../../../src/tiempo-real/ocupacion.listener';
+import { TiempoRealGateway } from '../../../src/tiempo-real/tiempo-real.gateway';
+import { aOcupacionActualizada } from '../../../src/tiempo-real/ocupacion.mapper';
 import {
   AccionEstadia,
   EstadiaCambiadaEvento,
-} from '../estadia/eventos/estadia-cambiada.evento';
-import { EstadoEstadia } from '../estadia/enums/estado-estadia.enum';
-import { Rol } from '../usuario/enums/rol.enum';
+} from '../../../src/estadia/eventos/estadia-cambiada.evento';
+import { EstadoEstadia } from '../../../src/estadia/enums/estado-estadia.enum';
+import { Rol } from '../../../src/usuario/enums/rol.enum';
 
 const evento = new EstadiaCambiadaEvento(
   AccionEstadia.MODIFICADA,

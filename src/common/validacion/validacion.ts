@@ -3,6 +3,7 @@ import {
   ValidationError,
   ValidationPipe,
 } from '@nestjs/common';
+import { WsException } from '@nestjs/websockets';
 
 type Traductor = (propiedad: string, valor: string) => string;
 
@@ -103,5 +104,25 @@ export function crearPipeValidacion(): ValidationPipe {
     transform: true,
     exceptionFactory: (errores) =>
       new BadRequestException(mensajesDeValidacion(errores)),
+  });
+}
+
+/**
+ * ValidationPipe para los mensajes del canal WebSocket. Igual que el de HTTP,
+ * pero el error se devuelve como WsException: el cliente lo recibe en el
+ * evento `exception` como `{ status: 'error', message: [...] }`, con los
+ * mensajes en español.
+ */
+export function crearPipeValidacionWs(): ValidationPipe {
+  return new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    exceptionFactory: (errores) =>
+      // Misma forma que los demás errores del canal: { status, message }.
+      new WsException({
+        status: 'error',
+        message: mensajesDeValidacion(errores),
+      }),
   });
 }

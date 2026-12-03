@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { crearPipeValidacion } from './validacion';
-import { CreateHuespedDto } from '../../huesped/dto/create-huesped.dto';
-import { CreateUsuarioDto } from '../../usuario/dto/create-usuario.dto';
+import { crearPipeValidacion } from '../../../src/common/validacion/validacion';
+import { CreateHuespedDto } from '../../../src/huesped/dto/create-huesped.dto';
+import { CreateUsuarioDto } from '../../../src/usuario/dto/create-usuario.dto';
 
 describe('validación en español', () => {
   const pipe = crearPipeValidacion();

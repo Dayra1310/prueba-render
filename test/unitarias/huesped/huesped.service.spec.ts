@@ -1,9 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { HuespedService } from './huesped.service';
-import { Huesped } from './entities/huesped.entity';
-import { Estadia } from '../estadia/entities/estadia.entity';
+import { HuespedService } from '../../../src/huesped/huesped.service';
+import { Huesped } from '../../../src/huesped/entities/huesped.entity';
+import { Estadia } from '../../../src/estadia/entities/estadia.entity';
 
 describe('HuespedService', () => {
   let service: HuespedService;
