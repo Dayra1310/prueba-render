@@ -14,6 +14,7 @@ import { UsuarioModule } from './usuario/usuario.module';
 import { AuthModule } from './auth/auth.module';
 import { ErrorBaseDatosFilter } from './common/filtros/error-base-datos.filter';
 import { TiempoRealModule } from './tiempo-real/tiempo-real.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { TiempoRealModule } from './tiempo-real/tiempo-real.module';
     // Bus de eventos de dominio: los servicios publican cambios y otros
     // módulos (tiempo real, notificaciones) los escuchan sin acoplarse.
     EventEmitterModule.forRoot(),
+    RateLimitModule,
     DatabaseModule,
     HabitacionModule,
     TipoHabitacionModule,

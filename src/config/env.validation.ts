@@ -36,6 +36,31 @@ export class VariablesEntorno {
   @IsString()
   CORS_ORIGIN: string = '*';
 
+  // --- Control de peticiones
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  THROTTLE_TTL: number = 60000;
+
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  THROTTLE_LIMIT: number = 100;
+
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  THROTTLE_LOGIN_LIMIT: number = 5;
+
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  THROTTLE_ESCRITURA_LIMIT: number = 30;
+
   /**
    * Zona horaria del hotel (IANA, p. ej. America/Bogota). Define qué día es
    * "hoy" para el check-out y la fecha por defecto de los consumos, aunque el
@@ -128,10 +153,17 @@ export function validarEntorno(
   configuracion: Record<string, unknown>,
 ): VariablesEntorno {
   // Una variable vacía (por ejemplo `PORT=`) se trata como no definida y
-  // toma el valor por defecto.
+  // toma el valor por defecto, excepto los límites que deben ser positivos.
+  const limites = new Set([
+    'THROTTLE_TTL',
+    'THROTTLE_LIMIT',
+    'THROTTLE_LOGIN_LIMIT',
+    'THROTTLE_ESCRITURA_LIMIT',
+  ]);
   const definidas = Object.fromEntries(
     Object.entries(configuracion).filter(
-      ([, valor]) => valor !== undefined && valor !== '',
+      ([nombre, valor]) =>
+        valor !== undefined && (valor !== '' || limites.has(nombre)),
     ),
   );
 
