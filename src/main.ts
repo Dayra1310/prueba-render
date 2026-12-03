@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { crearPipeValidacion } from './common/validacion/validacion';
+import { origenesPermitidos } from './config/cors';
+import { AdaptadorSocketIo } from './tiempo-real/adaptador-socket-io';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -13,13 +15,13 @@ async function bootstrap() {
   // Valida los DTOs y responde los errores en español.
   app.useGlobalPipes(crearPipeValidacion());
 
-  const origenes = configService.get<string>('CORS_ORIGIN', '*');
-  app.enableCors({
-    origin:
-      origenes === '*'
-        ? true
-        : origenes.split(',').map((origen) => origen.trim()),
-  });
+  const origenes = origenesPermitidos(
+    configService.get<string>('CORS_ORIGIN', '*'),
+  );
+  app.enableCors({ origin: origenes });
+
+  // WebSockets (/tiempo-real) con los mismos orígenes permitidos que HTTP.
+  app.useWebSocketAdapter(new AdaptadorSocketIo(app, origenes));
 
   const puerto = configService.get<number>('PORT', 3000);
 

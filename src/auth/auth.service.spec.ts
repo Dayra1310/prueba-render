@@ -29,6 +29,7 @@ describe('AuthService', () => {
 
   const jwtService = {
     signAsync: jest.fn(async () => 'token-firmado'),
+    verifyAsync: jest.fn(),
   };
 
   const configService = {
@@ -133,6 +134,52 @@ describe('AuthService', () => {
         1,
         'Nueva12345',
       );
+    });
+  });
+
+  describe('validarToken', () => {
+    it('rechaza la ausencia de token', async () => {
+      await expect(service.validarToken(undefined)).rejects.toThrow(
+        'Debes iniciar sesión para continuar',
+      );
+    });
+
+    it('rechaza un token inválido o expirado', async () => {
+      jwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
+
+      await expect(service.validarToken('viejo')).rejects.toThrow(
+        'El token es inválido o expiró',
+      );
+    });
+
+    it('rechaza el token de un usuario desactivado o inexistente', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 1 });
+      usuarioService.obtenerPorId.mockResolvedValue({
+        ...usuarioGuardado,
+        activo: false,
+      });
+      await expect(service.validarToken('valido')).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      usuarioService.obtenerPorId.mockRejectedValue(new Error('no existe'));
+      await expect(service.validarToken('valido')).rejects.toThrow(
+        'El usuario no existe o está inactivo',
+      );
+    });
+
+    it('devuelve el usuario con el rol vigente en la base de datos', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 1, rol: Rol.ADMIN });
+      usuarioService.obtenerPorId.mockResolvedValue({
+        ...usuarioGuardado,
+        rol: Rol.RECEPCIONISTA,
+      });
+
+      await expect(service.validarToken('valido')).resolves.toEqual({
+        id: 1,
+        usuario: 'admin',
+        rol: Rol.RECEPCIONISTA,
+      });
     });
   });
 });

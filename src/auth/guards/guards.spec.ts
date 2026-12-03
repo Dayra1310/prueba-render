@@ -4,13 +4,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { JwtService } from '@nestjs/jwt';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolesGuard } from './roles.guard';
 import { ES_PUBLICO } from '../decorators/publico.decorator';
 import { ROLES } from '../decorators/roles.decorator';
 import { Rol } from '../../usuario/enums/rol.enum';
-import { UsuarioService } from '../../usuario/usuario.service';
+import { AuthService } from '../auth.service';
 
 function crearContexto(
   peticion: Record<string, unknown>,
@@ -30,19 +29,14 @@ function crearContexto(
 }
 
 describe('JwtAuthGuard', () => {
-  const jwtService = { verifyAsync: jest.fn() };
-  const usuarioService = { obtenerPorId: jest.fn() };
+  const authService = { validarToken: jest.fn() };
 
   const crearGuard = (reflector: Reflector) =>
-    new JwtAuthGuard(
-      reflector,
-      jwtService as unknown as JwtService,
-      usuarioService as unknown as UsuarioService,
-    );
+    new JwtAuthGuard(reflector, authService as unknown as AuthService);
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('deja pasar las rutas públicas sin token', async () => {
+  it('deja pasar las rutas públicas sin validar token', async () => {
     const { contexto, reflector } = crearContexto(
       { headers: {} },
       { [ES_PUBLICO]: true },
@@ -51,61 +45,36 @@ describe('JwtAuthGuard', () => {
     await expect(crearGuard(reflector).canActivate(contexto)).resolves.toBe(
       true,
     );
-    expect(jwtService.verifyAsync).not.toHaveBeenCalled();
+    expect(authService.validarToken).not.toHaveBeenCalled();
   });
 
-  it('rechaza peticiones sin token', async () => {
-    const { contexto, reflector } = crearContexto({ headers: {} });
-
-    await expect(crearGuard(reflector).canActivate(contexto)).rejects.toThrow(
-      UnauthorizedException,
-    );
-  });
-
-  it('rechaza un token inválido o expirado', async () => {
-    jwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
-    const { contexto, reflector } = crearContexto({
-      headers: { authorization: 'Bearer viejo' },
-    });
-
-    await expect(crearGuard(reflector).canActivate(contexto)).rejects.toThrow(
-      'El token es inválido o expiró',
-    );
-  });
-
-  it('rechaza el token de un usuario desactivado', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: 2 });
-    usuarioService.obtenerPorId.mockResolvedValue({ id: 2, activo: false });
-    const { contexto, reflector } = crearContexto({
-      headers: { authorization: 'Bearer valido' },
-    });
-
-    await expect(crearGuard(reflector).canActivate(contexto)).rejects.toThrow(
-      'El usuario no existe o está inactivo',
-    );
-  });
-
-  it('adjunta el usuario con el rol vigente en la base de datos', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: 2, rol: Rol.ADMIN });
-    usuarioService.obtenerPorId.mockResolvedValue({
-      id: 2,
-      usuario: 'recepcion',
-      rol: Rol.RECEPCIONISTA,
-      activo: true,
-    });
+  it('extrae el token Bearer y adjunta el usuario validado', async () => {
+    const usuario = { id: 2, usuario: 'recepcion', rol: Rol.RECEPCIONISTA };
+    authService.validarToken.mockResolvedValue(usuario);
     const peticion: Record<string, unknown> = {
-      headers: { authorization: 'Bearer valido' },
+      headers: { authorization: 'Bearer abc.def.ghi' },
     };
     const { contexto, reflector } = crearContexto(peticion);
 
     await expect(crearGuard(reflector).canActivate(contexto)).resolves.toBe(
       true,
     );
-    expect(peticion.usuario).toEqual({
-      id: 2,
-      usuario: 'recepcion',
-      rol: Rol.RECEPCIONISTA,
+    expect(authService.validarToken).toHaveBeenCalledWith('abc.def.ghi');
+    expect(peticion.usuario).toEqual(usuario);
+  });
+
+  it('sin cabecera Bearer delega con token indefinido y propaga el 401', async () => {
+    authService.validarToken.mockRejectedValue(
+      new UnauthorizedException('Debes iniciar sesión para continuar'),
+    );
+    const { contexto, reflector } = crearContexto({
+      headers: { authorization: 'Basic xyz' },
     });
+
+    await expect(crearGuard(reflector).canActivate(contexto)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(authService.validarToken).toHaveBeenCalledWith(undefined);
   });
 });
 

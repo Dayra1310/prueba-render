@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
@@ -12,10 +13,14 @@ import { ConsumoModule } from './consumo/consumo.module';
 import { UsuarioModule } from './usuario/usuario.module';
 import { AuthModule } from './auth/auth.module';
 import { ErrorBaseDatosFilter } from './common/filtros/error-base-datos.filter';
+import { TiempoRealModule } from './tiempo-real/tiempo-real.module';
 
 @Module({
   imports: [
     appModule,
+    // Bus de eventos de dominio: los servicios publican cambios y otros
+    // módulos (tiempo real, notificaciones) los escuchan sin acoplarse.
+    EventEmitterModule.forRoot(),
     DatabaseModule,
     HabitacionModule,
     TipoHabitacionModule,
@@ -24,6 +29,7 @@ import { ErrorBaseDatosFilter } from './common/filtros/error-base-datos.filter';
     ConsumoModule,
     UsuarioModule,
     AuthModule,
+    TiempoRealModule,
   ],
   controllers: [AppController],
   providers: [

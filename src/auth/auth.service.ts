@@ -69,6 +69,38 @@ export class AuthService {
     };
   }
 
+  /**
+   * Valida un token JWT y devuelve el usuario al que pertenece. Comprueba en
+   * la base de datos que el usuario siga existiendo y activo, para que
+   * desactivar una cuenta corte su acceso de inmediato aunque el token no haya
+   * expirado. El rol se toma de la base de datos, no del token, por si cambió.
+   *
+   * Lo usan el guard HTTP (JwtAuthGuard) y el canal WebSocket (/tiempo-real),
+   * así ambos aplican exactamente la misma regla.
+   */
+  async validarToken(token: string | undefined): Promise<UsuarioAutenticado> {
+    if (!token) {
+      throw new UnauthorizedException('Debes iniciar sesión para continuar');
+    }
+
+    let payload: PayloadJwt;
+    try {
+      payload = await this.jwtService.verifyAsync<PayloadJwt>(token);
+    } catch {
+      throw new UnauthorizedException('El token es inválido o expiró');
+    }
+
+    const usuario = await this.usuarioService
+      .obtenerPorId(payload.sub)
+      .catch(() => null);
+
+    if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException('El usuario no existe o está inactivo');
+    }
+
+    return { id: usuario.id, usuario: usuario.usuario, rol: usuario.rol };
+  }
+
   async perfil(actual: UsuarioAutenticado): Promise<Usuario> {
     return await this.usuarioService.obtenerPorId(actual.id);
   }

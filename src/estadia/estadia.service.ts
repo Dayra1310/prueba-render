@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Estadia } from './entities/estadia.entity';
@@ -20,6 +21,12 @@ import {
   validarRangoFechas,
 } from '../common/utils/fechas.util';
 import { ConsumoService, CuentaHuesped } from '../consumo/consumo.service';
+import { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
+import {
+  AccionEstadia,
+  EVENTO_ESTADIA_CAMBIADA,
+  EstadiaCambiadaEvento,
+} from './eventos/estadia-cambiada.evento';
 
 export interface EstadiaConCalculos {
   id: number;
@@ -54,7 +61,45 @@ export class EstadiaService {
     private readonly dataSource: DataSource,
 
     private readonly consumoService: ConsumoService,
+
+    private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  /**
+   * Arma el evento de dominio de una estadía. Se construye antes de eliminarla,
+   * porque TypeORM borra el id de la entidad al ejecutar remove().
+   */
+  private construirEvento(
+    accion: AccionEstadia,
+    estadia: Estadia,
+    actor: UsuarioAutenticado,
+    habitacionAnterior: Habitacion | null = null,
+  ): EstadiaCambiadaEvento {
+    return new EstadiaCambiadaEvento(
+      accion,
+      {
+        id: estadia.id,
+        huespedId: estadia.huesped.id,
+        estado: estadia.estado,
+        fechaEntrada: aFechaISO(estadia.fecha_entrada),
+        fechaSalida: aFechaISO(estadia.fecha_salida),
+      },
+      { id: estadia.habitacion.id, numero: estadia.habitacion.numero },
+      habitacionAnterior
+        ? { id: habitacionAnterior.id, numero: habitacionAnterior.numero }
+        : null,
+      actor,
+    );
+  }
+
+  /**
+   * Publica el cambio para los módulos interesados (tiempo real, correos).
+   * Se llama siempre después de confirmar la transacción: una operación
+   * rechazada o revertida nunca genera eventos.
+   */
+  private publicar(evento: EstadiaCambiadaEvento): void {
+    this.eventEmitter.emit(EVENTO_ESTADIA_CAMBIADA, evento);
+  }
 
   private validarEstadiaActiva(estadia: Estadia): void {
     if (estadia.estado === EstadoEstadia.FINALIZADA) {
@@ -169,7 +214,10 @@ export class EstadiaService {
     };
   }
 
-  async crear(crearEstadiaDto: CreateEstadiaDto): Promise<EstadiaConCalculos> {
+  async crear(
+    crearEstadiaDto: CreateEstadiaDto,
+    actor: UsuarioAutenticado,
+  ): Promise<EstadiaConCalculos> {
     const fechaEntrada = aFechaISO(crearEstadiaDto.fecha_entrada);
     const fechaSalida = aFechaISO(crearEstadiaDto.fecha_salida);
 
@@ -215,10 +263,12 @@ export class EstadiaService {
       },
     );
 
+    this.publicar(this.construirEvento(AccionEstadia.CREADA, guardado, actor));
+
     return this.mapearConCalculos(guardado);
   }
 
-  async eliminar(id: number): Promise<void> {
+  async eliminar(id: number, actor: UsuarioAutenticado): Promise<void> {
     const estadia = await this.obtenerEntidadPorId(id);
 
     this.validarEstadiaActiva(estadia);
@@ -233,16 +283,28 @@ export class EstadiaService {
       );
     }
 
+    const evento = this.construirEvento(
+      AccionEstadia.ELIMINADA,
+      estadia,
+      actor,
+    );
+
     await this.repositorioEstadia.remove(estadia);
+
+    this.publicar(evento);
   }
 
   async actualizar(
     id: number,
     actualizarEstadiaDto: UpdateEstadiaDto,
+    actor: UsuarioAutenticado,
   ): Promise<EstadiaConCalculos> {
     const estadia = await this.obtenerEntidadPorId(id);
 
     this.validarEstadiaActiva(estadia);
+
+    // Se guarda antes de la transacción, que reemplaza estadia.habitacion.
+    const habitacionOriginal = estadia.habitacion;
 
     const fechaEntradaFinal = actualizarEstadiaDto.fecha_entrada
       ? aFechaISO(actualizarEstadiaDto.fecha_entrada)
@@ -323,6 +385,16 @@ export class EstadiaService {
       },
     );
 
+    const cambioDeHabitacion = habitacionOriginal.id !== guardado.habitacion.id;
+    this.publicar(
+      this.construirEvento(
+        AccionEstadia.MODIFICADA,
+        guardado,
+        actor,
+        cambioDeHabitacion ? habitacionOriginal : null,
+      ),
+    );
+
     return this.mapearConCalculos(guardado);
   }
 
@@ -331,7 +403,10 @@ export class EstadiaService {
    * Solo se cancelan estadías activas y sin consumos (si el huésped ya
    * consumió algo, la estadía se cierra con check-out).
    */
-  async cancelar(id: number): Promise<EstadiaConCalculos> {
+  async cancelar(
+    id: number,
+    actor: UsuarioAutenticado,
+  ): Promise<EstadiaConCalculos> {
     await this.dataSource.transaction(AISLAMIENTO, async (manager) => {
       const estadia = await manager.findOne(Estadia, {
         where: { id },
@@ -358,7 +433,12 @@ export class EstadiaService {
       await manager.save(estadia);
     });
 
-    return await this.obtenerPorId(id);
+    const cancelada = await this.obtenerEntidadPorId(id);
+    this.publicar(
+      this.construirEvento(AccionEstadia.CANCELADA, cancelada, actor),
+    );
+
+    return this.mapearConCalculos(cancelada);
   }
 
   /**
@@ -369,7 +449,10 @@ export class EstadiaService {
    *   modo que se cobran solo las noches usadas y la habitación queda libre.
    * Devuelve la cuenta final de la estadía.
    */
-  async checkOut(id: number): Promise<CuentaHuesped> {
+  async checkOut(
+    id: number,
+    actor: UsuarioAutenticado,
+  ): Promise<CuentaHuesped> {
     await this.dataSource.transaction(AISLAMIENTO, async (manager) => {
       const estadia = await manager.findOne(Estadia, {
         where: { id },
@@ -414,6 +497,12 @@ export class EstadiaService {
 
       await manager.save(estadia);
     });
+
+    // El evento lleva la fecha de salida final (acortada si salió antes).
+    const finalizada = await this.obtenerEntidadPorId(id);
+    this.publicar(
+      this.construirEvento(AccionEstadia.CHECKOUT, finalizada, actor),
+    );
 
     return await this.consumoService.obtenerCuentaPorEstadia(id);
   }
