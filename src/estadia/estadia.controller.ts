@@ -19,31 +19,43 @@ import { Rol } from '../usuario/enums/rol.enum';
 import { UsuarioActual } from '../auth/decorators/usuario-actual.decorator';
 import type { UsuarioAutenticado } from '../auth/interfaces/usuario-autenticado.interface';
 import { RateLimit } from '../rate-limit/rate-limit-policy.decorator';
+import { MailService } from '../mail/mail.service';
 
 @ApiTags('Estadías')
 @ApiBearerAuth()
 @Controller('estadias')
 export class EstadiaController {
-  constructor(private readonly estadiaService: EstadiaService) {}
+  constructor(
+    private readonly estadiaService: EstadiaService,
+    private readonly mailService: MailService,
+  ) {}
 
   @RateLimit('escritura')
   @Post()
-  crear(
+  async crear(
     @Body() crearEstadiaDto: CreateEstadiaDto,
     @UsuarioActual() actor: UsuarioAutenticado,
   ) {
-    return this.estadiaService.crear(crearEstadiaDto, actor);
+    const estadia = await this.estadiaService.crear(crearEstadiaDto, actor);
+    const notificacion =
+      await this.mailService.enviarConfirmacionReserva(estadia);
+
+    return { ...estadia, notificacion };
   }
 
   /** Anula una reserva sin consumos y libera la habitación. */
   @RateLimit('escritura')
   @Post(':id/cancelar')
   @HttpCode(HttpStatus.OK)
-  cancelar(
+  async cancelar(
     @Param('id', ParseIntPipe) id: number,
     @UsuarioActual() actor: UsuarioAutenticado,
   ) {
-    return this.estadiaService.cancelar(id, actor);
+    const estadia = await this.estadiaService.cancelar(id, actor);
+    const notificacion =
+      await this.mailService.enviarCancelacionReserva(estadia);
+
+    return { ...estadia, notificacion };
   }
 
   /** Registra la salida del huésped, cierra la cuenta y devuelve la cuenta final. */
