@@ -1,6 +1,11 @@
 import { INestApplicationContext } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { Server, ServerOptions } from 'socket.io';
+import type { OrigenesCors } from '../config/cors';
+import {
+  crearOpcionesCors,
+  validarOrigenSolicitudSocket,
+} from '../config/cors';
 
 /**
  * Adaptador de Socket.IO que aplica a los WebSockets los mismos orígenes
@@ -11,7 +16,8 @@ import { Server, ServerOptions } from 'socket.io';
 export class AdaptadorSocketIo extends IoAdapter {
   constructor(
     aplicacion: INestApplicationContext,
-    private readonly origenes: true | string[],
+    private readonly origenes: OrigenesCors,
+    private readonly maxAge: number,
   ) {
     super(aplicacion);
   }
@@ -19,7 +25,8 @@ export class AdaptadorSocketIo extends IoAdapter {
   createIOServer(puerto: number, opciones?: ServerOptions): Server {
     return super.createIOServer(puerto, {
       ...opciones,
-      cors: { origin: this.origenes, methods: ['GET', 'POST'] },
+      cors: crearOpcionesCors(this.origenes, this.maxAge),
+      allowRequest: validarOrigenSolicitudSocket(this.origenes),
     }) as Server;
   }
 }
