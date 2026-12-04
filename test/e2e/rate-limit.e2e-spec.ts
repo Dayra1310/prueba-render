@@ -18,6 +18,7 @@ import { AuthService } from '../../src/auth/auth.service';
 import { appModule } from '../../src/config/config.module';
 import { EstadiaController } from '../../src/estadia/estadia.controller';
 import { EstadiaService } from '../../src/estadia/estadia.service';
+import { MailService } from '../../src/mail/mail.service';
 import { RateLimitModule } from '../../src/rate-limit/rate-limit.module';
 
 const testConfig = new ConfigService({
@@ -39,6 +40,17 @@ const estadiaServiceMock = {
   crear: jest.fn().mockResolvedValue({ id: 1 }),
   checkOut: jest.fn().mockResolvedValue({ id: 1 }),
   cancelar: jest.fn().mockResolvedValue({ id: 1 }),
+};
+
+// EstadiaController envía correos desde RF-03 y RF-04; aquí no interesan.
+const sinCorreo = {
+  enviado: false,
+  motivo: 'Correo deshabilitado en la prueba',
+};
+const mailServiceMock = {
+  enviarConfirmacionReserva: jest.fn().mockResolvedValue(sinCorreo),
+  enviarCancelacionReserva: jest.fn().mockResolvedValue(sinCorreo),
+  enviarComprobanteCheckout: jest.fn().mockResolvedValue(sinCorreo),
 };
 
 @Injectable()
@@ -83,6 +95,7 @@ describe('RateLimit (e2e aislado)', () => {
         TestTokenGuard,
         { provide: AuthService, useValue: authServiceMock },
         { provide: EstadiaService, useValue: estadiaServiceMock },
+        { provide: MailService, useValue: mailServiceMock },
       ],
     });
     moduleBuilder.overrideProvider(ConfigService).useValue(testConfig);

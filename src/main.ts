@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
+import type { Express } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -11,6 +12,19 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
+
+  // Detrás del proxy de Render: la IP real del cliente llega en
+  // X-Forwarded-For. Sin esto el rate limit trataría a todos como un solo
+  // cliente (la IP del balanceador).
+  const proxies = configService.get<number>('TRUST_PROXY', 0);
+  if (proxies > 0) {
+    const express = app.getHttpAdapter().getInstance() as Express;
+    express.set('trust proxy', proxies);
+  }
+
+  // Cierra conexiones (base de datos, WebSockets) cuando la plataforma
+  // detiene la instancia en un redespliegue.
+  app.enableShutdownHooks();
 
   // Valida los DTOs y responde los errores en español.
   app.useGlobalPipes(crearPipeValidacion());
@@ -47,7 +61,9 @@ async function bootstrap() {
     logger.log(`Documentación Swagger en http://localhost:${puerto}/${ruta}`);
   }
 
-  await app.listen(puerto);
+  // 0.0.0.0: la plataforma de despliegue necesita que la API escuche en
+  // todas las interfaces, no solo en localhost.
+  await app.listen(puerto, '0.0.0.0');
   logger.log(`API escuchando en el puerto ${puerto}`);
 }
 void bootstrap();
