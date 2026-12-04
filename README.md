@@ -209,6 +209,11 @@ Copia `.env.example` como `.env` y ajusta los valores. Las variables se validan 
 | `JWT_EXPIRES_IN` | `8h` | Duración del token (`15m`, `8h`, `7d`...) |
 | `BCRYPT_SALT_ROUNDS` | `10` | Costo del hash de contraseñas (8 a 15) |
 | `ALERTA_CONSUMO_UMBRAL` | `200000` | Un consumo cuyo total supere este valor genera una alerta para los administradores |
+| `MAIL_ENABLED` | `false` | Activa los correos de confirmación y cancelación de reservas (RF-03) |
+| `MAIL_HOST` / `MAIL_PORT` | `smtp.gmail.com` / `465` | Servidor y puerto SMTP |
+| `MAIL_SECURE` | `true` | `true` para TLS implícito (465); `false` para STARTTLS (587) |
+| `MAIL_USER` / `MAIL_PASS` | *(vacío)* | Cuenta Gmail y contraseña de aplicación (`MAIL_PASSWORD` también se acepta) |
+| `MAIL_FROM` | *(vacío)* | Remitente; si se omite, se usa `MAIL_USER` |
 | `ADMIN_USUARIO` / `ADMIN_CORREO` / `ADMIN_PASSWORD` | `admin` / `admin@bluehorizon.com` / `Admin12345` | Administrador que se crea al arrancar si no hay usuarios |
 | `SWAGGER_ENABLED` | `true` | Publica la documentación interactiva |
 | `SWAGGER_PATH` | `docs` | Ruta de la documentación |
@@ -273,6 +278,8 @@ Los usuarios no se borran: `DELETE /usuarios/:id` los desactiva, y un usuario de
 | Check-out y cancelación | `POST /estadias/:id/check-out`, `POST /estadias/:id/cancelar` |
 | Consumos | `POST/GET /consumos`, `GET/PATCH/DELETE /consumos/:id` |
 | Cuenta del huésped | `GET /consumos/cuenta/:estadiaId` |
+
+Al crear (`POST /estadias`) o cancelar (`POST /estadias/:id/cancelar`) una reserva, la respuesta incluye `notificacion.enviado` y, cuando no se envía el correo, `notificacion.motivo`. El correo se intenta después de guardar la operación; un fallo de SMTP no revierte la reserva ni la cancelación.
 
 Reglas de negocio principales:
 

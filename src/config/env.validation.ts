@@ -143,6 +143,50 @@ export class VariablesEntorno {
   @Min(0)
   ALERTA_CONSUMO_UMBRAL: number = 200000;
 
+  // --- Correo de reservas (RF-03)
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  MAIL_ENABLED: boolean = false;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  MAIL_HOST: string = 'smtp.gmail.com';
+
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  MAIL_PORT: number = 465;
+
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  MAIL_SECURE: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  MAIL_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_PASS?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  MAIL_FROM?: string;
+
   // --- Administrador inicial (se crea solo si no existe ningún usuario)
   @IsOptional()
   @IsString()

@@ -30,6 +30,23 @@ describe('validarEntorno', () => {
     expect(variables.THROTTLE_ESCRITURA_LIMIT).toBe(30);
     expect(variables.SWAGGER_ENABLED).toBe(true);
     expect(variables.ALERTA_CONSUMO_UMBRAL).toBe(200000);
+    expect(variables.MAIL_ENABLED).toBe(false);
+    expect(variables.MAIL_HOST).toBe('smtp.gmail.com');
+    expect(variables.MAIL_PORT).toBe(465);
+    expect(variables.MAIL_SECURE).toBe(true);
+  });
+
+  it('convierte la configuración SMTP a sus tipos correspondientes', () => {
+    const variables = validarEntorno({
+      ...base,
+      MAIL_ENABLED: 'true',
+      MAIL_PORT: '465',
+      MAIL_SECURE: 'true',
+    });
+
+    expect(variables.MAIL_ENABLED).toBe(true);
+    expect(variables.MAIL_PORT).toBe(465);
+    expect(variables.MAIL_SECURE).toBe(true);
   });
 
   it.each([
