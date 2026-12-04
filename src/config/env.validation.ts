@@ -14,6 +14,10 @@ import {
 } from 'class-validator';
 
 const aNumero = ({ value }: { value: unknown }) => Number(value);
+const aNumeroNoVacio = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && value.trim() === ''
+    ? Number.NaN
+    : Number(value);
 
 const aBooleano = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() === 'true' : value;
@@ -35,6 +39,16 @@ export class VariablesEntorno {
   @IsOptional()
   @IsString()
   CORS_ORIGIN: string = '*';
+
+  @IsOptional()
+  @Transform(aNumeroNoVacio)
+  @IsInt()
+  @Min(0)
+  CORS_MAX_AGE: number = 600;
+
+  @IsOptional()
+  @IsString()
+  NODE_ENV?: string;
 
   // --- Control de peticiones
   @IsOptional()
@@ -160,9 +174,11 @@ export class VariablesEntorno {
 export function validarEntorno(
   configuracion: Record<string, unknown>,
 ): VariablesEntorno {
-  // Una variable vacía (por ejemplo `PORT=`) se trata como no definida y
-  // toma el valor por defecto, excepto los límites que deben ser positivos.
-  const limites = new Set([
+  // Una variable vacía (por ejemplo `PORT=`) toma el valor por defecto,
+  // excepto CORS_MAX_AGE y los límites de rate limit, que se validan
+  // estrictamente.
+  const variablesNumericasSinValorVacio = new Set([
+    'CORS_MAX_AGE',
     'THROTTLE_TTL',
     'THROTTLE_LIMIT',
     'THROTTLE_LOGIN_LIMIT',
@@ -171,7 +187,8 @@ export function validarEntorno(
   const definidas = Object.fromEntries(
     Object.entries(configuracion).filter(
       ([nombre, valor]) =>
-        valor !== undefined && (valor !== '' || limites.has(nombre)),
+        valor !== undefined &&
+        (valor !== '' || variablesNumericasSinValorVacio.has(nombre)),
     ),
   );
 
@@ -187,6 +204,15 @@ export function validarEntorno(
       .join('\n  - ');
 
     throw new Error(`Variables de entorno inválidas:\n  - ${detalle}`);
+  }
+
+  if (
+    variables.NODE_ENV?.trim().toLowerCase() === 'production' &&
+    variables.CORS_ORIGIN.includes('*')
+  ) {
+    throw new Error(
+      'Variables de entorno inválidas:\n  - CORS_ORIGIN no puede incluir el comodín "*" en producción',
+    );
   }
 
   // Node aplica el cambio de zona horaria en cuanto se asigna process.env.TZ.

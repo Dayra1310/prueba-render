@@ -23,6 +23,7 @@ describe('validarEntorno', () => {
     expect(variables.DB_LOGGING).toBe(false);
     expect(variables.JWT_EXPIRES_IN).toBe('8h');
     expect(variables.BCRYPT_SALT_ROUNDS).toBe(10);
+    expect(variables.CORS_MAX_AGE).toBe(600);
     expect(variables.THROTTLE_TTL).toBe(60000);
     expect(variables.THROTTLE_LIMIT).toBe(100);
     expect(variables.THROTTLE_LOGIN_LIMIT).toBe(5);
@@ -32,6 +33,10 @@ describe('validarEntorno', () => {
   });
 
   it.each([
+    ['CORS_MAX_AGE', '-1'],
+    ['CORS_MAX_AGE', '1.5'],
+    ['CORS_MAX_AGE', 'no-numérico'],
+    ['CORS_MAX_AGE', ''],
     ['THROTTLE_TTL', '0'],
     ['THROTTLE_TTL', '-1'],
     ['THROTTLE_TTL', '1.5'],
@@ -44,6 +49,26 @@ describe('validarEntorno', () => {
     expect(() => validarEntorno({ ...base, [variable]: valor })).toThrow(
       new RegExp(variable),
     );
+  });
+
+  it('rechaza el comodín CORS en producción, también dentro de una lista', () => {
+    expect(() =>
+      validarEntorno({
+        ...base,
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://app.example.com, *',
+      }),
+    ).toThrow(/CORS_ORIGIN.*comodín.*producción/);
+  });
+
+  it('permite orígenes explícitos en producción', () => {
+    expect(
+      validarEntorno({
+        ...base,
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://app.example.com',
+      }).CORS_ORIGIN,
+    ).toBe('https://app.example.com');
   });
 
   it('falla si falta una variable obligatoria', () => {

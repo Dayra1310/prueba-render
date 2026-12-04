@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { crearPipeValidacion } from './common/validacion/validacion';
-import { origenesPermitidos } from './config/cors';
+import { crearOpcionesCors, origenesPermitidos } from './config/cors';
 import { AdaptadorSocketIo } from './tiempo-real/adaptador-socket-io';
 
 async function bootstrap() {
@@ -18,10 +18,11 @@ async function bootstrap() {
   const origenes = origenesPermitidos(
     configService.get<string>('CORS_ORIGIN', '*'),
   );
-  app.enableCors({ origin: origenes });
+  const maxAge = configService.get<number>('CORS_MAX_AGE', 600);
+  app.enableCors(crearOpcionesCors(origenes, maxAge));
 
   // WebSockets (/tiempo-real) con los mismos orígenes permitidos que HTTP.
-  app.useWebSocketAdapter(new AdaptadorSocketIo(app, origenes));
+  app.useWebSocketAdapter(new AdaptadorSocketIo(app, origenes, maxAge));
 
   const puerto = configService.get<number>('PORT', 3000);
 
