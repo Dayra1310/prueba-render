@@ -15,9 +15,7 @@ import {
 
 const aNumero = ({ value }: { value: unknown }) => Number(value);
 const aNumeroNoVacio = ({ value }: { value: unknown }) =>
-  typeof value === 'string' && value.trim() === ''
-    ? Number.NaN
-    : Number(value);
+  typeof value === 'string' && value.trim() === '' ? Number.NaN : Number(value);
 
 const aBooleano = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() === 'true' : value;
@@ -84,6 +82,18 @@ export class VariablesEntorno {
   @IsTimeZone()
   TZ?: string;
 
+  /**
+   * Cantidad de proxies delante de la API (Render usa 1). Con 0 se ignora
+   * X-Forwarded-For. Hace falta en Render para que el rate limit cuente las
+   * peticiones por la IP real de cada cliente y no por la del balanceador.
+   */
+  @IsOptional()
+  @Transform(aNumero)
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY: number = 0;
+
   // --- Base de datos
   @IsString()
   @IsNotEmpty()
@@ -116,6 +126,18 @@ export class VariablesEntorno {
   @Transform(aBooleano)
   @IsBoolean()
   DB_LOGGING: boolean = false;
+
+  /** Conexión cifrada (TLS) con MySQL; la exigen casi todos los MySQL en la nube. */
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  DB_SSL: boolean = false;
+
+  /** Con false se acepta un certificado no verificable (solo si el proveedor lo pide). */
+  @IsOptional()
+  @Transform(aBooleano)
+  @IsBoolean()
+  DB_SSL_REJECT_UNAUTHORIZED: boolean = true;
 
   // --- Autenticación
   @IsString()

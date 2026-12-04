@@ -1,0 +1,104 @@
+# Blueprint de Render para la API de BlueHorizon Resort.
+# En Render: New + > Blueprint > selecciona este repositorio.
+# Las variables con `sync: false` se piden al crear el servicio (son secretos
+# o dependen de tu base de datos y de tu frontend).
+services:
+  - type: web
+    name: bluehorizon-api
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    # --include=dev: la compilación necesita @nestjs/cli y TypeScript, que son
+    # dependencias de desarrollo y npm las omite si NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Bogota
+      # Render pone un proxy delante: sin esto el rate limit vería a todos los
+      # clientes con la misma IP.
+      - key: TRUST_PROXY
+        value: 1
+
+      # --- CORS: dominios del frontend separados por coma (sin *)
+      - key: CORS_ORIGIN
+        sync: false
+      - key: CORS_MAX_AGE
+        value: 600
+
+      # --- Base de datos MySQL (Render no ofrece MySQL: usa uno externo)
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_DATABASE
+        sync: false
+      - key: DB_SSL
+        value: true
+      - key: DB_SSL_REJECT_UNAUTHORIZED
+        value: true
+      - key: DB_SYNCHRONIZE
+        value: false
+      - key: DB_LOGGING
+        value: false
+
+      # --- Autenticación
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: BCRYPT_SALT_ROUNDS
+        value: 10
+      - key: ADMIN_USUARIO
+        sync: false
+      - key: ADMIN_CORREO
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+      # --- Control de peticiones
+      - key: THROTTLE_TTL
+        value: 60000
+      - key: THROTTLE_LIMIT
+        value: 100
+      - key: THROTTLE_LOGIN_LIMIT
+        value: 5
+      - key: THROTTLE_ESCRITURA_LIMIT
+        value: 30
+
+      # --- Alertas en tiempo real
+      - key: ALERTA_CONSUMO_UMBRAL
+        value: 150
+
+      # --- Correo (Gmail con contraseña de aplicación)
+      - key: MAIL_ENABLED
+        value: true
+      - key: MAIL_HOST
+        value: smtp.gmail.com
+      - key: MAIL_PORT
+        value: 465
+      - key: MAIL_SECURE
+        value: true
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+      # --- Documentación
+      - key: SWAGGER_ENABLED
+        value: true
+      - key: SWAGGER_PATH
+        value: docs

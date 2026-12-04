@@ -200,11 +200,14 @@ Copia `.env.example` como `.env` y ajusta los valores. Las variables se validan 
 | `PORT` | `3000` | Puerto HTTP de la API |
 | `CORS_ORIGIN` | `*` | Orígenes permitidos, separados por coma |
 | `TZ` | `America/Bogota` | Zona horaria del hotel: define qué día es "hoy" para el check-out y los consumos |
+| `TRUST_PROXY` | `0` | Proxies delante de la API: `0` en local, `1` en Render (el rate limit cuenta por la IP real del cliente) |
 | `DB_HOST` / `DB_PORT` | `localhost` / `3306` | Servidor MySQL |
 | `DB_USERNAME` / `DB_PASSWORD` | `root` / *(vacío)* | Credenciales de MySQL |
 | `DB_DATABASE` | `hotel_boutique` | Nombre de la base |
 | `DB_SYNCHRONIZE` | `false` | `true` hace que TypeORM ajuste las tablas a las entidades (solo desarrollo) |
 | `DB_LOGGING` | `false` | `true` muestra en consola el SQL ejecutado |
+| `DB_SSL` | `false` | `true` para MySQL en la nube (conexión cifrada) |
+| `DB_SSL_REJECT_UNAUTHORIZED` | `true` | `false` solo si el proveedor usa un certificado que no se puede verificar |
 | `JWT_SECRET` | *(mínimo 32 caracteres)* | Secreto para firmar los tokens. **Cámbialo en cada entorno** |
 | `JWT_EXPIRES_IN` | `8h` | Duración del token (`15m`, `8h`, `7d`...) |
 | `BCRYPT_SALT_ROUNDS` | `10` | Costo del hash de contraseñas (8 a 15) |
@@ -229,6 +232,12 @@ npm run start:dev
 ```
 
 Documentación interactiva (Swagger): `http://localhost:3000/docs`
+
+Datos de demostración (ver la sección **Datos de demostración**):
+
+```bash
+npm run seed
+```
 
 Pruebas unitarias:
 
@@ -364,6 +373,36 @@ Solo la sala `rol:ADMIN` recibe el evento `alerta.operativa`, que se emite despu
 Si un administrador desactiva una cuenta o cambia su rol, el servidor cierra las conexiones abiertas de ese usuario y antes le envía `sesion.cerrada` con el motivo (`DESACTIVADO` o `ROL_CAMBIADO`). Si sigue activo, al reconectarse queda en las salas de su rol nuevo.
 
 Los cambios de estadía se publican internamente como el evento de dominio `estadia.cambiada` (`src/estadia/eventos`). Otros módulos, como las notificaciones por correo, pueden escucharlo con `@OnEvent('estadia.cambiada')` sin modificar `EstadiaService`. Del mismo modo existen `consumo.registrado` (`src/consumo/eventos`) y `usuario.acceso-cambiado` (`src/usuario/eventos`).
+
+---
+
+# 🧪 Datos de demostración
+
+`npm run seed` carga datos para probar o presentar el sistema. No borra ni modifica nada: crea lo que falta y se puede ejecutar varias veces sin duplicar.
+
+* Catálogo de 20 tipos y 20 habitaciones en 6 pisos (si ya existe, lo reutiliza).
+* Usuarios `laura` y `andres` (recepción) y `valentina` (administración). Su contraseña está en `src/database/semilla/datos-demo.ts`.
+* 16 huéspedes con correos `@example.com`, un dominio reservado que nunca entrega correos.
+* Estadías desde hace 18 días hasta dentro de 10, calculadas desde la fecha de ejecución: finalizadas con consumos, huéspedes alojados hoy, salidas pendientes de check-out, reservas futuras y algunas canceladas.
+
+Para probar los correos (RF-03 y RF-04), registra un huésped con tu propio correo y configura `MAIL_USER`, `MAIL_PASS` y `MAIL_FROM`.
+
+---
+
+# 🚀 Despliegue en Render
+
+El archivo `render.yaml` describe el servicio. En Render: **New + → Blueprint**, elige el repositorio y completa las variables que pide (las marcadas `sync: false`).
+
+1. **Base de datos.** Render no ofrece MySQL: usa uno externo (por ejemplo Aiven, Railway o TiDB Cloud). Crea las tablas ejecutando `database/hotel_boutique.sql` contra esa base y deja `DB_SSL=true`.
+2. **Variables.** Completa `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `CORS_ORIGIN` (dominios del frontend, separados por coma; en producción no se admite `*`), `ADMIN_*` y las de correo. `JWT_SECRET` lo genera Render.
+3. **Compilación y arranque.** Render ejecuta `npm ci --include=dev && npm run build` y luego `npm run start:prod`. La API escucha en el puerto que asigna Render y responde el chequeo de salud en `/`.
+4. **Datos de demostración (opcional).** Desde tu equipo, con las variables de la base de Render en tu `.env` (o en la línea de comandos), ejecuta `npm run seed`.
+
+Notas:
+
+* `TRUST_PROXY=1` hace que el rate limit cuente las peticiones por la IP real de cada cliente y no por la del balanceador de Render.
+* El plan gratuito se suspende tras un rato sin uso y tarda unos segundos en despertar: abre la API un momento antes de presentar.
+* Node 22.12 o superior (Render usa Node 24 por `NODE_VERSION`).
 
 ---
 

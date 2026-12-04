@@ -2,6 +2,25 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+/**
+ * Opción `ssl` de mysql2. Sin DB_SSL la conexión va sin cifrar (MySQL local);
+ * con DB_SSL=true se cifra, como exigen los MySQL administrados en la nube.
+ */
+export function opcionesSsl(
+  configService: ConfigService,
+): { rejectUnauthorized: boolean } | undefined {
+  if (!configService.get<boolean>('DB_SSL', false)) {
+    return undefined;
+  }
+
+  return {
+    rejectUnauthorized: configService.get<boolean>(
+      'DB_SSL_REJECT_UNAUTHORIZED',
+      true,
+    ),
+  };
+}
+
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
@@ -19,6 +38,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         // entidades. En producción usa false y el script de database/.
         synchronize: configService.get<boolean>('DB_SYNCHRONIZE', false),
         logging: configService.get<boolean>('DB_LOGGING', false),
+        ssl: opcionesSsl(configService),
       }),
     }),
   ],

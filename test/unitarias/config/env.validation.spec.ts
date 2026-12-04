@@ -129,4 +129,25 @@ describe('validarEntorno', () => {
       validarEntorno({ ...base, ALERTA_CONSUMO_UMBRAL: '-1' }),
     ).toThrow(/ALERTA_CONSUMO_UMBRAL/);
   });
+
+  it('valida las variables de despliegue (proxy y SSL de la base)', () => {
+    const porDefecto = validarEntorno(base);
+    expect(porDefecto.TRUST_PROXY).toBe(0);
+    expect(porDefecto.DB_SSL).toBe(false);
+    expect(porDefecto.DB_SSL_REJECT_UNAUTHORIZED).toBe(true);
+
+    const render = validarEntorno({
+      ...base,
+      TRUST_PROXY: '1',
+      DB_SSL: 'true',
+      DB_SSL_REJECT_UNAUTHORIZED: 'false',
+    });
+    expect(render.TRUST_PROXY).toBe(1);
+    expect(render.DB_SSL).toBe(true);
+    expect(render.DB_SSL_REJECT_UNAUTHORIZED).toBe(false);
+
+    expect(() => validarEntorno({ ...base, TRUST_PROXY: '-1' })).toThrow(
+      /TRUST_PROXY/,
+    );
+  });
 });
